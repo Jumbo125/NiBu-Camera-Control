@@ -52,3 +52,10 @@ Worker/PortableDeviceLib/
 # Veraltete Solution-Datei (referenziert alte src\...-Pfade, nicht mehr
 # gültig nach der Restrukturierung)
 /PhotoboxBridge.sln
+
+
+# Alle ZIP-Dateien ignorieren
+*.zip
+
+# Prüfsummen der ZIP-Dateien ignorieren
+*.zip.sha256
