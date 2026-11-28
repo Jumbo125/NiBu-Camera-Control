@@ -4,11 +4,35 @@
 # Aufgabe:
 #   - VL53L1X über I2C lesen
 #   - stabile Präsenz -> "PRESENCE" über USB-Serial senden
-#   - ST-001 über UART lesen
-#   - value:<cent> -> "COIN:<cent>" über USB-Serial senden
+#   - Münzprüfer über UART lesen (ST-001 ASCII ODER HX-916 binär,
+#     automatisch erkannt -- siehe Abschnitt MUENZPRUEFER weiter unten)
+#   - "COIN:<cent>" über USB-Serial senden
 #
 # WICHTIG:
 #   Der Pico führt KEIN Guthaben. Jede Münze wird einzeln an den PC gemeldet.
+#
+# HINWEIS (2026-11-25): Der COIN-Pulsausgang (ehemals GP4) wurde wieder
+# entfernt -- der Pulsgeber hat im Test zuverlaessig Pulse verschluckt
+# (nur 2 von 5 Muenzen kamen an). Muenzerkennung laeuft daher wieder
+# ausschliesslich ueber UART/GP5. Bekannte Einschraenkung: Kanal 2
+# (20 Cent) und Kanal 4 (1 Euro) senden denselben UART-Code -- wird am
+# Muenzpruefer selbst geloest (einer der beiden Kanaele deaktiviert/nicht
+# eingelernt), nicht hier in der Software.
+#
+# HINWEIS (2026-11-26): Am Release-Geraet wurde zusaetzlich ein zweites
+# Binaerformat beobachtet (0x70-Marker, siehe PULSE70_* weiter unten),
+# das sich mit dem HX-Format abwechselt (Ursache/Ausloeser unklar,
+# vermutlich geraeteinterner Modus-Wechsel, kein Kabel-/Wackelkontakt-
+# Problem, da auch nach komplett neu verkabeltem Aufbau aufgetreten).
+# NUR 1 Euro, 2 Euro und 50 Cent wurden beobachtet und zugeordnet --
+# 10 Cent und 20 Cent sind fuer dieses Format NICHT verifiziert und
+# werden bewusst NICHT gebucht (nur geloggt), bis weitere Testdaten
+# vorliegen. Die bestehende Centwert-Zuordnung basiert auf wenigen
+# Beobachtungen, nicht auf einer dokumentierten Spezifikation -- im
+# Zweifel Diagnose-Log pruefen (DBG:Pulse70 frame ...).
+
+FIRMWARE_VERSION = "1.4.0"
+FIRMWARE_DATE = "2026-11-25"
 
 from machine import Pin, I2C, UART
 import time
@@ -53,18 +77,66 @@ RELEASE_DISTANCE_MM = 3400        # Hysterese: erst ab 3,4 m wieder freigeben
 PRESENCE_STABLE_MS = 500          # muss 0,5 s stabil erkannt werden
 RELEASE_STABLE_MS = 1000          # muss 1,0 s wieder frei sein
 
-# ST-001 / UART1
+# Münzprüfer / UART1 (ST-001 ODER HX-916 -- gleiche Verkabelung/Baudrate,
+# welches Modell angeschlossen ist, erkennt die Firmware automatisch am
+# Byteformat, siehe Abschnitt MUENZPRUEFER weiter unten)
+# WICHTIG: UART1-TX ist NUR auf bestimmten GPIOs gueltig (RP2040-Pinmux) --
+# GP6 gehoert NICHT dazu ("bad TX pin"-Crash beim UART-Init). TX liegt auf
+# GP8 (unbeschaltet, der Muenzpruefer sendet nur, empfaengt nicht). GP4 ist
+# unbenutzt (ehemals Pulsgeber-Pin, siehe Firmware-Historie).
 ST_UART_ID = 1
 ST_UART_BAUD = 115200
-ST_UART_TX_PIN = 4       # GP4; wird nicht angeschlossen
-ST_UART_RX_PIN = 5       # GP5; ST-001 TX kommt hierhin
+ST_UART_TX_PIN = 8       # GP8; wird nicht angeschlossen
+ST_UART_RX_PIN = 5       # GP5; TX des Münzprüfers kommt hierhin
 ST_MAX_LINE_BYTES = 256
+
+# HX-916 Multi-Coin-Selector (Alternative zum ST-001, laut Hersteller-
+# Handbuch ebenfalls TTL/115200 an derselben UART1/GP5-Verkabelung).
+# Protokoll: 3 Rohbytes pro Münze, OHNE Zeilenende:
+#   0x48 0x58 <wert>   ("H" "X" <Punktwert>)
+# Beispiele aus dem Handbuch: 48 58 01 = 1 Punkt, 48 58 05 = 5 Punkte,
+# 48 58 0A = 10 Punkte. Der Punktwert (Pl-Parameter, Automat erlaubt 1-50)
+# wird PRO KANAL am Automaten konfiguriert und ist kein Cent-Wert direkt --
+# HX916_POINT_VALUE_CENT rechnet ihn in Cent um und MUSS zur tatsächlichen
+# Pl-Konfiguration am Automaten passen (z.B. 10-Cent-Kanal auf Pl=1,
+# 1-Euro-Kanal auf Pl=10 programmieren, wenn der Wert hier 10 ist).
+HX916_MARKER = b"HX"
+HX916_FRAME_LEN = 3
+HX916_POINT_VALUE_CENT = 10
+HX916_MIN_VALID_POINTS = 1
+HX916_MAX_VALID_POINTS = 50
+
+# Alternatives binaeres HX-916-Protokoll (am Release-Geraet beobachtet,
+# wechselt sich mit dem HX-Format ab -- vermutlich geraeteinterner Modus,
+# Ursache unklar). Frame beginnt immer mit 0x70, Byte 1 ist ein Flag-Byte
+# (0x8C oder 0x8E, fuer den Wert irrelevant), danach folgt je nach Muenze
+# entweder ein 3-Byte-Frame (70 <flag> <wert>) oder ein 5-Byte-Frame
+# (70 <flag> 80 <wert> FC). Zuordnung NUR aus Beobachtung abgeleitet
+# (10c/20c noch nicht verifiziert) -- siehe PULSE70_VALUE_CENT_BY_LAST_BYTE.
+PULSE70_MARKER = 0x70
+PULSE70_SHORT_FRAME_LEN = 3
+PULSE70_LONG_FRAME_LEN = 5
+PULSE70_LONG_FRAME_MARKER_BYTE2 = 0x80
+PULSE70_LONG_FRAME_TAIL = 0xFC
+PULSE70_VALUE_CENT_BY_LAST_BYTE = {
+    0x70: 100,   # 1 Euro (3-Byte-Frame, letztes Byte 0x70)
+    0x8C: 50,    # 50 Cent (3-Byte-Frame, letztes Byte 0x8C)
+    0x8E: 50,    # 50 Cent (3-Byte-Frame, letztes Byte 0x8E -- Flag-Variante)
+    0x0C: 200,   # 2 Euro (5-Byte-Frame, Byte 3 0x0C)
+    0x0E: 200,   # 2 Euro (5-Byte-Frame, Byte 3 0x0E -- Flag-Variante)
+}
 
 # PC-Identifikation
 # Der PC-Server (Windows/Linux) kann beim Durchsuchen aller seriellen
 # Schnittstellen dieses Kommando senden, um den Pico eindeutig zu erkennen.
 PC_IDENTIFY_COMMAND = "ID?"
 PC_IDENTITY_RESPONSE = "ID:TOF_Muenzzaehler"
+
+# DEBUG zur Laufzeit per USB-Serial umschaltbar (ohne Neu-Flash) -- z.B. fuer
+# kurze Vor-Ort-Diagnosen des ST-001/Muenzeinwurfs. Siehe coin_debug_monitor.py
+# --debug-on/--debug-off auf der PC-Seite.
+PC_DEBUG_ON_COMMAND = "DEBUG:ON"
+PC_DEBUG_OFF_COMMAND = "DEBUG:OFF"
 PC_CMD_MAX_CHARS = 64
 
 DEBUG = False
@@ -113,10 +185,15 @@ def process_pc_command(poll_obj, buffer):
     """
     Liest nicht-blockierend eingehende USB-Serial-Zeichen vom PC.
 
-    Aktuell wird nur ein Kommando unterstuetzt: PC_IDENTIFY_COMMAND ("ID?").
-    Damit kann der PC-Server (Windows/Linux) beim Durchsuchen aller
-    seriellen Schnittstellen erkennen, welche davon der Pico ist.
+    Unterstuetzte Kommandos:
+      - PC_IDENTIFY_COMMAND ("ID?"): PC-Server erkennt beim Durchsuchen
+        aller seriellen Schnittstellen, welche davon der Pico ist.
+      - PC_DEBUG_ON_COMMAND / PC_DEBUG_OFF_COMMAND ("DEBUG:ON"/"DEBUG:OFF"):
+        schaltet DEBUG zur Laufzeit um, ohne Neu-Flash -- fuer kurze
+        Vor-Ort-Diagnosen (z.B. rohe ST-001-UART1-Bytes sehen).
     """
+    global DEBUG
+
     while poll_obj.poll(0):
         ch = sys.stdin.read(1)
         if not ch:
@@ -127,6 +204,13 @@ def process_pc_command(poll_obj, buffer):
             buffer = ""
             if line == PC_IDENTIFY_COMMAND:
                 usb_send(PC_IDENTITY_RESPONSE)
+            elif line == PC_DEBUG_ON_COMMAND:
+                DEBUG = True
+                usb_send("DEBUG:STATE=ON")
+                usb_send("VERSION:{} ({})".format(FIRMWARE_VERSION, FIRMWARE_DATE))
+            elif line == PC_DEBUG_OFF_COMMAND:
+                DEBUG = False
+                usb_send("DEBUG:STATE=OFF")
             elif line:
                 debug("PC cmd ignored: {}".format(line))
         else:
@@ -138,8 +222,22 @@ def process_pc_command(poll_obj, buffer):
 
 
 # ---------------------------------------------------------------------------
-# ST-001
+# MUENZPRUEFER (ST-001 ASCII-Zeilen ODER HX-916 binäre Frames)
 # ---------------------------------------------------------------------------
+#
+# Beide Modelle hängen an derselben UART1/GP5-Verkabelung (115200 TTL) --
+# welches Modell gerade angeschlossen ist, wird NICHT konfiguriert, sondern
+# pro empfangenem Datenstück automatisch am Byteformat erkannt:
+#   - ST-001:  ASCII-Zeile "value:<cent>,frequency:<n>\n"
+#   - HX-916:  binärer 3-Byte-Frame 0x48 0x58 <punktwert>, kein Zeilenende
+#
+# Wichtig: Die beiden Formate dürfen NICHT über ein globales CR->LF-Replace
+# auf dem Gesamtpuffer vereinheitlicht werden (wie frueher für ST-001
+# allein) -- ein HX-916-Punktwert-Byte kann zufällig 0x0D (CR) sein und
+# würde sonst verfälscht. Deshalb werden Zeilenenden nur innerhalb des
+# ASCII-Zweigs erkannt (_take_line_bytes), nachdem ein HX-916-Frame am
+# Pufferanfang ausgeschlossen wurde.
+
 
 def parse_st001_line(raw_line):
     """
@@ -177,31 +275,152 @@ def parse_st001_line(raw_line):
     return value
 
 
-def process_st001_uart(uart, buffer):
+def _emit_hx916_coin(points):
     """
-    Liest alle aktuell verfügbaren UART-Daten.
-    Jede vollständige Zeile wird unabhängig verarbeitet.
+    Rechnet einen HX-916-Punktwert (1-50, siehe HX916_MAX_VALID_POINTS) über
+    HX916_POINT_VALUE_CENT in Cent um und meldet COIN:<cent>.
+    """
+    if points < HX916_MIN_VALID_POINTS or points > HX916_MAX_VALID_POINTS:
+        debug("HX916 Punktwert außerhalb Plausibilitätsbereich: {}".format(points))
+        return
+
+    value = points * HX916_POINT_VALUE_CENT
+    debug("HX916 emitting COIN:{}".format(value))
+    # Ganz wichtig: NICHT aufsummieren.
+    usb_send("COIN:{}".format(value))
+
+
+def _try_parse_pulse70_frame(buffer):
+    """
+    Erkennt das alternative 0x70-Binaerframe (siehe PULSE70_* Konstanten).
+    Gibt (value_cent_oder_None, anzahl_verbrauchter_bytes) zurueck.
+    anzahl_verbrauchter_bytes == 0 bedeutet: noch nicht genug Daten, warten.
+    value_cent_oder_None == None bei verbrauchten Bytes heisst: Frame erkannt,
+    aber Wert nicht in der Zuordnungstabelle (unbekannt, nicht buchen).
+    """
+    if len(buffer) < PULSE70_SHORT_FRAME_LEN:
+        return None, 0
+
+    # Byte 2 == 0x80 ist der Start des langen 5-Byte-Frames -- bei genau 3
+    # Bytes im Puffer koennten die restlichen 2 Bytes noch unterwegs sein,
+    # also erst auf mehr Daten warten statt faelschlich als kurzes Frame
+    # zu interpretieren (Byte 2 waere sonst das vermeintliche Wert-Byte).
+    if buffer[2] == PULSE70_LONG_FRAME_MARKER_BYTE2:
+        if len(buffer) < PULSE70_LONG_FRAME_LEN:
+            return None, 0
+        if buffer[4] == PULSE70_LONG_FRAME_TAIL:
+            last_byte = buffer[3]
+            value = PULSE70_VALUE_CENT_BY_LAST_BYTE.get(last_byte)
+            return value, PULSE70_LONG_FRAME_LEN
+
+    # Kurzes 3-Byte-Frame: 70 <flag> <wert>
+    last_byte = buffer[2]
+    value = PULSE70_VALUE_CENT_BY_LAST_BYTE.get(last_byte)
+    return value, PULSE70_SHORT_FRAME_LEN
+
+
+def _emit_pulse70_coin(value_cent):
+    debug("Pulse70 emitting COIN:{}".format(value_cent))
+    # Ganz wichtig: NICHT aufsummieren.
+    usb_send("COIN:{}".format(value_cent))
+
+
+def _take_line_bytes(buffer):
+    """
+    Sucht das nächste Zeilenende (CR, LF oder CRLF) im Puffer.
+    Gibt (raw_line_ohne_terminator, rest) zurück, oder (None, buffer),
+    falls noch keine vollständige Zeile vorliegt.
+    """
+    nl_pos = buffer.find(b"\n")
+    cr_pos = buffer.find(b"\r")
+
+    if nl_pos < 0 and cr_pos < 0:
+        return None, buffer
+
+    if cr_pos < 0 or (0 <= nl_pos < cr_pos):
+        end = nl_pos
+        next_start = nl_pos + 1
+    else:
+        end = cr_pos
+        next_start = cr_pos + 1
+        if buffer[next_start:next_start + 1] == b"\n":
+            next_start += 1  # CRLF
+
+    return buffer[:end], buffer[next_start:]
+
+
+COIN_UART_SETTLE_MS = 3  # siehe Kommentar in process_coin_uart()
+
+
+def process_coin_uart(uart, buffer):
+    """
+    Liest alle aktuell verfügbaren UART-Daten vom Münzprüfer.
+    Erkennt pro Durchlauf automatisch, ob es sich um einen ST-001-ASCII-
+    Zeilenrest oder einen HX-916-Binärframe (0x48 0x58 <wert>) handelt.
     """
     if not uart.any():
         return buffer
+
+    # Manche Muenzpruefer senden ein Frame nicht als einzelnen
+    # zusammenhaengenden Byte-Burst, sondern mit einer winzigen Pause
+    # mittendrin (UART-FIFO/Zwischenpuffer des Sensors). Ohne diese
+    # kurze Wartezeit liest uart.read() manchmal nur die ersten paar
+    # Bytes, der Rest landet erst im naechsten Hauptschleifen-Durchlauf
+    # -- das zerreisst sowohl die DBG:COIN-raw-Diagnose als auch (bei
+    # ST-001/HX-916) im Extremfall ein echtes Frame. 3ms sind im
+    # Vergleich zur eigentlichen Uebertragungsdauer (~1ms bei 115200
+    # Baud fuer wenige Bytes) vernachlaessigbar, verzoegern aber die
+    # Hauptschleife spuerbar weniger als ein ToF-I2C-Zyklus -- kein
+    # messbarer Einfluss auf Praesenz-/Muenzerkennung im Normalbetrieb.
+    time.sleep_ms(COIN_UART_SETTLE_MS)
 
     chunk = uart.read()
     if not chunk:
         return buffer
 
-    debug("ST001 raw: {}".format(chunk))
+    debug("COIN raw: {}".format(chunk))
 
-    # CR, LF und CRLF robust behandeln.
-    chunk = chunk.replace(b"\r", b"\n")
     buffer += chunk
+    debug("COIN buffer now: {}".format(buffer))
 
-    # Schutz gegen kaputte/nie abgeschlossene UART-Zeilen.
+    # Schutz gegen kaputte/nie abgeschlossene Zeilen bzw. Frames.
     if len(buffer) > ST_MAX_LINE_BYTES * 4:
-        debug("ST001 buffer overflow, verworfen: {}".format(buffer))
+        debug("COIN buffer overflow, verworfen: {}".format(buffer))
         buffer = b""
 
-    while b"\n" in buffer:
-        raw_line, buffer = buffer.split(b"\n", 1)
+    while buffer:
+        if buffer[0:1] == b"H":
+            if len(buffer) < HX916_FRAME_LEN:
+                debug("HX916 frame incomplete, buffer={}".format(buffer))
+                break  # Frame evtl. noch nicht vollständig eingetroffen
+            if buffer[0:2] != HX916_MARKER:
+                # "H" war Zufall (kein HX-916-Frame) -- 1 Byte verwerfen und weitersuchen
+                buffer = buffer[1:]
+                continue
+            points = buffer[2]
+            buffer = buffer[HX916_FRAME_LEN:]
+            debug("HX916 frame parsed, points={}".format(points))
+            _emit_hx916_coin(points)
+            continue
+
+        if buffer[0] == PULSE70_MARKER:
+            value, consumed = _try_parse_pulse70_frame(buffer)
+            if consumed == 0:
+                debug("Pulse70 frame incomplete, buffer={}".format(buffer))
+                break  # Frame evtl. noch nicht vollständig eingetroffen
+            frame = buffer[:consumed]
+            buffer = buffer[consumed:]
+            if value is None:
+                debug("Pulse70 frame unknown value, frame={}".format(frame))
+            else:
+                debug("Pulse70 frame parsed, frame={}, value={}".format(frame, value))
+                _emit_pulse70_coin(value)
+            continue
+
+        raw_line, rest = _take_line_bytes(buffer)
+        if raw_line is None:
+            break  # weder HX-916-Start noch vollständige Zeile -> mehr Daten abwarten
+        buffer = rest
 
         if not raw_line:
             continue
@@ -281,8 +500,8 @@ def main():
         freq=TOF_I2C_FREQ,
     )
 
-    # UART1: GP5 = RX vom ST-001.
-    # GP4/TX ist initialisiert, bleibt aber unbeschaltet.
+    # UART1: GP5 = RX vom Münzprüfer (ST-001 oder HX-916, siehe
+    # process_coin_uart()). GP8/TX ist initialisiert, bleibt aber unbeschaltet.
     st_uart = UART(
         ST_UART_ID,
         baudrate=ST_UART_BAUD,
@@ -295,7 +514,7 @@ def main():
         timeout_char=0,
     )
 
-    st_buffer = b""
+    coin_buffer = b""
 
     pc_poll = select.poll()
     pc_poll.register(sys.stdin, select.POLLIN)
@@ -317,20 +536,38 @@ def main():
     presence_since = None
     release_since = None
 
+    # Heartbeat: unabhaengig von ToF/UART, zeigt ob main.py ueberhaupt
+    # dauerhaft laeuft (Diagnose). Sendet NUR bei DEBUG=True, also nur
+    # waehrend coin_debug_monitor.py --debug-on aktiv ist -- im normalen
+    # Produktivbetrieb (DEBUG=False) kein zusaetzlicher Traffic.
+    alive_counter = 0
+    last_alive_send = time.ticks_add(time.ticks_ms(), -1000)
+
     usb_send("READY")
+    usb_send("VERSION:{} ({})".format(FIRMWARE_VERSION, FIRMWARE_DATE))
 
     while True:
         # ---------------------------------------------------------------
-        # 1) ST-001 möglichst oft leeren, damit keine UART-Daten verloren gehen
+        # 0) Heartbeat (nur im DEBUG-Modus, siehe oben)
         # ---------------------------------------------------------------
-        try:
-            st_buffer = process_st001_uart(st_uart, st_buffer)
-        except Exception as exc:
-            debug("UART error: {}".format(exc))
-            st_buffer = b""
+        if DEBUG:
+            now_hb = time.ticks_ms()
+            if time.ticks_diff(now_hb, last_alive_send) >= 1000:
+                last_alive_send = now_hb
+                alive_counter += 1
+                usb_send("ALIVE:{}".format(alive_counter))
 
         # ---------------------------------------------------------------
-        # 1b) PC-Kommandos (z.B. Schnittstellen-Identifikation) verarbeiten
+        # 1) Münzprüfer möglichst oft leeren, damit keine UART-Daten verloren gehen
+        # ---------------------------------------------------------------
+        try:
+            coin_buffer = process_coin_uart(st_uart, coin_buffer)
+        except Exception as exc:
+            debug("UART error: {}".format(exc))
+            coin_buffer = b""
+
+        # ---------------------------------------------------------------
+        # 1a) PC-Kommandos (z.B. Schnittstellen-Identifikation) verarbeiten
         # ---------------------------------------------------------------
         try:
             pc_buffer = process_pc_command(pc_poll, pc_buffer)
@@ -343,7 +580,15 @@ def main():
         # ---------------------------------------------------------------
         # 2) VL53L1X bei Bedarf neu verbinden
         # ---------------------------------------------------------------
-        if tof is None:
+        # Im DEBUG-Modus (coin_debug_monitor.py --debug-on) wird der ToF-
+        # Zyklus komplett ausgesetzt: I2C-Transfers blockieren die
+        # Hauptschleife lange genug, dass der UART-Muenzpruefer-Puffer
+        # zwischendurch nicht oft genug geleert wird und raw-Frames
+        # abgeschnitten im Log landen. Produktivbetrieb (DEBUG=False)
+        # bleibt davon unberuehrt.
+        if DEBUG:
+            pass
+        elif tof is None:
             if time.ticks_diff(now, last_tof_init_try) >= TOF_RETRY_MS:
                 last_tof_init_try = now
                 try:
@@ -446,4 +691,28 @@ def main():
         time.sleep_ms(5)
 
 
-main()
+# Falls main() mit einer unerwarteten Exception abbricht (z.B. Pin-Init-
+# Fehler), faellt der Pico sonst STILL in den REPL zurueck -- main.py
+# "laeuft" dann nicht mehr, aber es kommt auch keine Fehlermeldung über
+# USB-Serial, die ein PC-seitiges Monitoring-Tool anzeigen koennte (siehe
+# coin_debug_monitor.py: keine Zeilen mehr, nur noch der REPL-Prompt
+# ">>>"). Deshalb hier Exception abfangen und als FATAL:... ueber
+# USB-Serial sichtbar machen, BEVOR der Pico im REPL haengen bleibt.
+#
+# WICHTIG: main.py startet sich bei einem Fehler NICHT automatisch neu
+# (kein machine.reset() hier). Ein Fehler, der bei jedem main()-Aufruf
+# sofort wieder auftritt (z.B. defektes Pin-Setup), wuerde sonst eine
+# endlose Crash-Reset-Schleife erzeugen -- das haelt den USB-CDC-Port
+# dauerhaft instabil (Windows meldet dann ClearCommError/PermissionError
+# beim Oeffnen, auch nach Kabel-Neustecken, weil der Pico nie lange genug
+# "oben" bleibt, um den Port sauber zu bedienen). Stattdessen bleibt
+# main.py im REPL haengen, die FATAL-Zeile bleibt im Terminal-Scrollback
+# sichtbar, und der Fehler kann in Ruhe behoben werden.
+try:
+    main()
+except Exception as exc:
+    try:
+        usb_send("FATAL:{}".format(exc))
+    except Exception:
+        pass
+    # main.py NICHT neu starten -- Pico bleibt im REPL fuer Diagnose.
