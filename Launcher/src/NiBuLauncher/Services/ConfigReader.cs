@@ -4,18 +4,30 @@ namespace NiBuLauncher.Services;
 
 public static class ConfigReader
 {
-    public static (int caddyPort, int phpPort) ReadCaddyPhpPorts(string appBaseDir)
+    // caddy_php_port.json entfaellt. Der Caddy-Port kommt jetzt (PHP-frei) aus
+    // launcher\caddy_port.json (von edit_ports.bat / Full Install erzeugt).
+    public const int DefaultCaddyPort = 8050;
+    public const int DefaultWatchdogPort = 8054;
+
+    public static int ReadCaddyPort(string appBaseDir)
     {
-        var path = Path.Combine(appBaseDir, "launcher", "caddy_php_port.json");
+        var path = Path.Combine(appBaseDir, "launcher", "caddy_port.json");
         if (!File.Exists(path))
-            return (8050, 8051);
+            return DefaultCaddyPort;
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        var root = doc.RootElement;
-
-        int caddy = TryGetInt(root, "caddy_port") ?? 8050;
-        int php = TryGetInt(root, "php_port") ?? 8051;
-        return (caddy, php);
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            return TryGetInt(root, "CADDY_PORT")
+                   ?? TryGetInt(root, "caddy_port")
+                   ?? TryGetInt(root, "caddyPort")
+                   ?? DefaultCaddyPort;
+        }
+        catch
+        {
+            return DefaultCaddyPort;
+        }
     }
 
     public static int ReadBridgePort(string appBaseDir)
@@ -34,18 +46,61 @@ public static class ConfigReader
 
     public static int ReadPythonPort(string appBaseDir)
     {
-        var path = Path.Combine(appBaseDir, "booth", "tools", "python_portable", "server_config.json");
-        if (!File.Exists(path))
+        var root = TryReadServerConfig(appBaseDir);
+        if (root is null)
             return 8053;
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        var root = doc.RootElement;
-
-        // Unknown key name across installs -> try a few common ones.
-        return TryGetInt(root, "Python_ServerPort")
-               ?? TryGetInt(root, "ServerPort")
-               ?? TryGetInt(root, "port")
+        return TryGetInt(root.Value, "Python_ServerPort")
+               ?? TryGetInt(root.Value, "ServerPort")
+               ?? TryGetInt(root.Value, "port")
                ?? 8053;
+    }
+
+    public static int ReadWatchdogPort(string appBaseDir)
+    {
+        var root = TryReadServerConfig(appBaseDir);
+        if (root is null)
+            return DefaultWatchdogPort;
+
+        return TryGetInt(root.Value, "WatchdogPort") ?? DefaultWatchdogPort;
+    }
+
+    /// <summary>
+    /// Prueft nur, ob ein AuthKey vorhanden und nicht leer ist. Gibt den Wert
+    /// absichtlich NICHT zurueck, damit er nirgends versehentlich geloggt wird.
+    /// </summary>
+    public static bool HasNonEmptyAuthKey(string appBaseDir)
+    {
+        var root = TryReadServerConfig(appBaseDir);
+        if (root is null)
+            return false;
+
+        foreach (var prop in root.Value.EnumerateObject())
+        {
+            if (prop.NameEquals("AuthKey") && prop.Value.ValueKind == JsonValueKind.String)
+                return !string.IsNullOrWhiteSpace(prop.Value.GetString());
+        }
+        return false;
+    }
+
+    public static string ServerConfigPath(string appBaseDir) =>
+        Path.Combine(appBaseDir, "booth", "tools", "python_portable", "server_config.json");
+
+    private static JsonElement? TryReadServerConfig(string appBaseDir)
+    {
+        var path = ServerConfigPath(appBaseDir);
+        if (!File.Exists(path))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            return doc.RootElement.Clone();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static JsonElement? TryGetObject(JsonElement root, string key)

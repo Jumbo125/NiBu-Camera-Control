@@ -7,13 +7,27 @@ Dieses Projekt ist ein WinForms-Launcher (GUI + Tray) für die NiBu Photobooth-S
 
 - Buttons: Install/Uninstall/Firewall/Unblock/TaskScheduler/Start/Stop/Logs + "Alles ausführen".
 - Tray-Icon (Doppelklick öffnet GUI).
-- Statusanzeige: Caddy, PHP, Bridge API, Python (Process + Healthcheck).
+- Statusanzeige: Caddy, Bridge API, Python, Py-Rescue (Process + Healthcheck).
 - Konsolenfenster (Logbox) zeigt StdOut/StdErr der Scripts.
 
 ## Ports / Healthchecks
-- Caddy/PHP-Port aus `launcher/caddy_php_port.json`.
-- Bridge-Port aus `booth/tools/camerabridge/APIServer/ApiServer_settings.json` (Key `Bridge.Port` oder `Port`).
-- Python-Port aus `booth/tools/python_portable/server_config.json` (best-effort Key-Suche).
+Kein PHP mehr (kein `php/`-Ordner, kein `php-cgi.exe`, kein Port 8051,
+kein `caddy_php_port.json`).
+
+- Caddy-Port aus `launcher/caddy_port.json` (Key `CADDY_PORT`), normalerweise `8050`; fehlt die Datei, Fallback `8050`.
+- Bridge-Port aus `booth/tools/camerabridge/APIServer/ApiServer_settings.json` (Key `Bridge.Port` oder `Port`), normalerweise `8052`.
+- Python-Port (`Python_ServerPort`) und Watchdog/Rescue-Port (`WatchdogPort`) aus
+  `booth/tools/python_portable/server_config.json`, normalerweise `8053` bzw. `8054`.
+  `AuthKey` wird nur auf Vorhandensein geprüft, nie geloggt oder angezeigt.
+
+Healthchecks nach dem Start:
+- Caddy: `GET http://127.0.0.1:8050/watchdog/_health.txt`
+- Python-Hauptserver über Caddy: `GET http://127.0.0.1:8050/pyapi/ping` → `{"ok": true}`
+- Python-Rescue-Server direkt: `GET http://127.0.0.1:8054/ping` → `{"ok": true}`
+
+`PreflightChecker` prüft vor jedem Start zusätzlich, ob `caddy_windows_amd64.exe`,
+`Caddy\Caddyfile`, `python.exe`, `python_server.py`, `watchdog_server.py` und
+`server_config.json` vorhanden sind und `server_config.json` plausibel ist.
 
 ## Build
 Voraussetzung: .NET SDK 8.x, Visual Studio 2022 oder `dotnet` CLI.

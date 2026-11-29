@@ -9,7 +9,7 @@
 // ✅ Firewall/Task Install/Uninstall Buttons laufen per UAC (ELEVATED, UseShellExecute=true)
 // ✅ Checks laufen NICHT elevated und immer mit /nopause
 // ✅ Manual Install: zusätzlicher Button "Desktop Shortcut" -> create_open_app_shortcut.bat (non-admin)
-// ✅ Edit Ports(Caddy/PHP) -> nutzt bestehenden PortDialog mit Flags und ruft edit_ports.bat elevated
+// ✅ Edit Ports(Caddy) -> nutzt bestehenden PortDialog mit Flags und ruft edit_ports.bat elevated
 // ✅ NEW: Kiosk-Autostart nur noch als Hinweis + anklickbarer Link zum Windows-Autostart-Ordner
 // ✅ Fenster startet maximiert; linker Bereich ist scrollbar; Manual-Install-Frame ist höher
 
@@ -242,7 +242,7 @@ public sealed class AdvancedForm : Form
                     )
             )
         );
-        f2.Controls.Add(Btn(out _btn_editPort, EditCaddyPhpPortsAsync));
+        f2.Controls.Add(Btn(out _btn_editPort, EditCaddyPortAsync));
         f2.Controls.Add(Btn(out _btnWinTweaks, WindowsTweaksWithWarningAsync));
         f2.Controls.Add(
             Btn(
@@ -445,7 +445,7 @@ public sealed class AdvancedForm : Form
         if (_btn_editPort != null)
             _btn_editPort.Text = _ui.T(
                 "adv.btn.editPort",
-                UiStrings.Vars(("fallback", "Edit Ports(Caddy/PHP)"))
+                UiStrings.Vars(("fallback", "Edit Ports(Caddy)"))
             );
         if (_btnShortcut != null)
             _btnShortcut.Text = _ui.T(
@@ -936,7 +936,7 @@ public sealed class AdvancedForm : Form
     // ----------------------------
     // Ports + Dialog
     // ----------------------------
-    private sealed record Ports(int Caddy, int Php, int BridgeApi, int Python);
+    private sealed record Ports(int Caddy, int BridgeApi, int Python);
 
     private sealed class PortDialog : Form
     {
@@ -962,7 +962,6 @@ public sealed class AdvancedForm : Form
                 };
 
             var nCaddy = Num(initial.Caddy);
-            var nPhp = Num(initial.Php);
             var nApi = Num(initial.BridgeApi);
             var nPy = Num(initial.Python);
 
@@ -994,7 +993,6 @@ public sealed class AdvancedForm : Form
             }
 
             AddRow(ui.T("adv.port.caddy", UiStrings.Vars(("fallback", "Caddy Port"))), nCaddy);
-            AddRow(ui.T("adv.port.php", UiStrings.Vars(("fallback", "PHP Port"))), nPhp);
 
             if (showApi)
                 AddRow(
@@ -1038,7 +1036,6 @@ public sealed class AdvancedForm : Form
             {
                 Result = new Ports(
                     (int)nCaddy.Value,
-                    (int)nPhp.Value,
                     (int)nApi.Value,
                     (int)nPy.Value
                 );
@@ -1053,65 +1050,15 @@ public sealed class AdvancedForm : Form
         }
     }
 
+    // Liest die aktuell wirksamen Ports direkt aus den echten Konfigurationsdateien
+    // (launcher\caddy_port.json, ApiServer_settings.json, server_config.json),
+    // nicht aus einer separaten, von niemandem sonst gelesenen Zwischendatei.
     private Ports LoadPortsForDialog()
     {
-        int caddy = 8050,
-            php = 8051,
-            bridge = 8052,
-            py = 8053;
-
-        var p = Path.Combine(_baseDir, "launcher", "port_Settings.txt");
-        if (File.Exists(p))
-        {
-            try
-            {
-                foreach (var raw in File.ReadAllLines(p))
-                {
-                    var line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith("#"))
-                        continue;
-                    var idx = line.IndexOf('=');
-                    if (idx <= 0)
-                        continue;
-
-                    var key = line[..idx].Trim().ToUpperInvariant();
-                    var val = line[(idx + 1)..].Trim();
-
-                    if (!int.TryParse(val, out var n))
-                        continue;
-                    if (n < 1 || n > 65535)
-                        continue;
-
-                    if (key == "CADDY_PORT")
-                        caddy = n;
-                    else if (key == "PHP_PORT")
-                        php = n;
-                    else if (key == "BRIDGE_PORT" || key == "API_PORT")
-                        bridge = n;
-                    else if (key == "PY_PORT" || key == "PYTHON_PORT")
-                        py = n;
-                }
-            }
-            catch { }
-        }
-
-        return new Ports(caddy, php, bridge, py);
-    }
-
-    private void SavePortsForDialog(Ports ports)
-    {
-        var launcherDir = Path.Combine(_baseDir, "launcher");
-        Directory.CreateDirectory(launcherDir);
-
-        var path = Path.Combine(launcherDir, "port_Settings.txt");
-        var text =
-            $"CADDY_PORT={ports.Caddy}\r\n"
-            + $"PHP_PORT={ports.Php}\r\n"
-            + $"BRIDGE_PORT={ports.BridgeApi}\r\n"
-            + $"PY_PORT={ports.Python}\r\n";
-
-        File.WriteAllText(path, text, Encoding.UTF8);
-        AppendLog($"[{DateTime.Now:HH:mm:ss}] port_Settings.txt gespeichert: {path}");
+        var caddy = ConfigReader.ReadCaddyPort(_baseDir);
+        var bridge = ConfigReader.ReadBridgePort(_baseDir);
+        var py = ConfigReader.ReadPythonPort(_baseDir);
+        return new Ports(caddy, bridge, py);
     }
 
     // ----------------------------
@@ -1154,7 +1101,7 @@ public sealed class AdvancedForm : Form
         Directory.CreateDirectory(launcherDir);
         Directory.CreateDirectory(defaultConfigDir);
 
-        var caddyPhpTemplatePath = Path.Combine(launcherDir, "caddy_php_port.template.json");
+        var caddyPortTemplatePath = Path.Combine(launcherDir, "caddy_port.template.json");
         var serverConfigTemplatePath = Path.Combine(
             defaultConfigDir,
             "server_config.template.json"
@@ -1167,18 +1114,18 @@ public sealed class AdvancedForm : Form
         try
         {
             var generatedFiles = WriteInstallPortConfigsFromTemplates(
-                caddyPhpTemplatePath,
+                caddyPortTemplatePath,
                 serverConfigTemplatePath,
                 apiServerSettingsTemplatePath,
                 ports
             );
 
             AppendLog($"[{DateTime.Now:HH:mm:ss}] Install-Konfiguration vorbereitet:");
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.CaddyPhpPath}");
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.CaddyPortPath}");
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ServerConfigPath}");
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ApiServerSettingsPath}");
             AppendLog(
-                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} PHP={ports.Php} API={ports.BridgeApi} Python={ports.Python}"
+                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} API={ports.BridgeApi} Python={ports.Python} Watchdog={ConfigReader.DefaultWatchdogPort}"
             );
 
             await RunScriptAdminAsync("launcher\\install.bat", "/nopause", timeoutSeconds: 600);
@@ -1199,30 +1146,31 @@ public sealed class AdvancedForm : Form
     }
 
     private static GeneratedInstallFiles WriteInstallPortConfigsFromTemplates(
-        string caddyPhpTemplatePath,
+        string caddyPortTemplatePath,
         string serverConfigTemplatePath,
         string apiServerSettingsTemplatePath,
         Ports ports
     )
     {
-        var caddyPhpPath = CreateFromTemplate(
-            caddyPhpTemplatePath,
-            ("__CADDY_PORT__", ports.Caddy),
-            ("__PHP_PORT__", ports.Php)
+        var caddyPortPath = CreateFromTemplate(
+            caddyPortTemplatePath,
+            ("__CADDY_PORT__", ports.Caddy)
         );
 
         var serverConfigPath = CreateFromTemplate(
             serverConfigTemplatePath,
             ("__BRIDGE_PORT__", ports.BridgeApi),
-            ("__PY_PORT__", ports.Python)
+            ("__PY_PORT__", ports.Python),
+            ("__WATCHDOG_PORT__", ConfigReader.DefaultWatchdogPort)
         );
 
         var apiServerSettingsPath = CreateFromTemplate(
             apiServerSettingsTemplatePath,
-            ("__BRIDGE_PORT__", ports.BridgeApi)
+            ("__BRIDGE_PORT__", ports.BridgeApi),
+            ("__CADDY_PORT__", ports.Caddy)
         );
 
-        return new GeneratedInstallFiles(caddyPhpPath, serverConfigPath, apiServerSettingsPath);
+        return new GeneratedInstallFiles(caddyPortPath, serverConfigPath, apiServerSettingsPath);
     }
 
     private static string CreateFromTemplate(
@@ -1290,15 +1238,15 @@ public sealed class AdvancedForm : Form
     }
 
     private sealed record GeneratedInstallFiles(
-        string CaddyPhpPath,
+        string CaddyPortPath,
         string ServerConfigPath,
         string ApiServerSettingsPath
     );
 
     // ----------------------------
-    // Edit only Caddy/PHP (ELEVATED)
+    // Edit only Caddy (ELEVATED)
     // ----------------------------
-    private async Task EditCaddyPhpPortsAsync()
+    private async Task EditCaddyPortAsync()
     {
         var initial = LoadPortsForDialog();
 
@@ -1308,11 +1256,10 @@ public sealed class AdvancedForm : Form
 
         var p = dlg.Result;
 
-        SavePortsForDialog(p);
-
+        // edit_ports.bat schreibt launcher\caddy_port.json selbst aus /caddy.
         await RunScriptAdminAsync(
             "launcher\\edit_ports.bat",
-            $"/caddy {p.Caddy} /php {p.Php} /nopause",
+            $"/caddy {p.Caddy} /nopause",
             timeoutSeconds: 30
         );
     }

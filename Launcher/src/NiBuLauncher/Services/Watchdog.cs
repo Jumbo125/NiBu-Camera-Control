@@ -81,18 +81,32 @@ public static class Watchdog
             }
         }
 
-        async Task<bool> HttpOk(string url, string? expect = null)
+        async Task<bool> HttpOk(string url, string? expectPlainText = null, bool expectJsonOkTrue = false)
         {
             try
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
                 var resp = await http.GetAsync(url, token);
                 if (!resp.IsSuccessStatusCode) return false;
-                if (expect != null)
+
+                if (expectPlainText != null)
                 {
                     var body = (await resp.Content.ReadAsStringAsync(token)).Trim();
-                    return body.Equals(expect, StringComparison.OrdinalIgnoreCase);
+                    return body.Contains(expectPlainText, StringComparison.OrdinalIgnoreCase);
                 }
+
+                if (expectJsonOkTrue)
+                {
+                    var body = (await resp.Content.ReadAsStringAsync(token)).Trim();
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(body);
+                        return doc.RootElement.TryGetProperty("ok", out var ok) &&
+                               ok.ValueKind == JsonValueKind.True;
+                    }
+                    catch { return false; }
+                }
+
                 return true;
             }
             catch { return false; }
@@ -137,9 +151,9 @@ public static class Watchdog
 
         while (!token.IsCancellationRequested)
         {
-            var (caddyPort, _) = ConfigReader.ReadCaddyPhpPorts(appBaseDir);
+            var caddyPort = ConfigReader.ReadCaddyPort(appBaseDir);
             var bridgePort = ConfigReader.ReadBridgePort(appBaseDir);
-            var pythonPort = ConfigReader.ReadPythonPort(appBaseDir);
+            var watchdogPort = ConfigReader.ReadWatchdogPort(appBaseDir);
 
             if (IsPaused(out var remaining, out var why))
             {
@@ -153,19 +167,20 @@ public static class Watchdog
                 continue;
             }
 
-            var caddyOk = await HttpOk($"http://127.0.0.1:{caddyPort}/watchdog/_health.txt", "OK");
-            var phpOk = await HttpOk($"http://127.0.0.1:{caddyPort}/watchdog/_php_ping.php", "OK");
+            var caddyOk = await HttpOk($"http://127.0.0.1:{caddyPort}/watchdog/_health.txt", expectPlainText: "OK");
+            // Python-Hauptserver wird ueber Caddys Reverse-Proxy geprueft, nicht direkt.
+            var pythonOk = await HttpOk($"http://127.0.0.1:{caddyPort}/pyapi/ping", expectJsonOkTrue: true);
             var bridgeOk = await HttpOk($"http://127.0.0.1:{bridgePort}/api/status");
-            var pythonOk = await HttpOk($"http://127.0.0.1:{pythonPort}/ping");
+            var watchdogOk = await HttpOk($"http://127.0.0.1:{watchdogPort}/ping", expectJsonOkTrue: true);
 
             if (!caddyOk)
                 await Restart("Caddy health failed");
-            else if (!phpOk)
-                await Restart("PHP FastCGI not responding");
             else if (!bridgeOk)
                 await Restart("CameraBridge API down");
             else if (!pythonOk)
-                await Restart("Python server down");
+                await Restart("Python-API ist nach dem Start nicht erreichbar: /pyapi/ping.");
+            else if (!watchdogOk)
+                await Restart("Python-Rescue-Server ist nicht erreichbar: /ping.");
 
             await Task.Delay(TimeSpan.FromSeconds(intervalSec), token);
         }

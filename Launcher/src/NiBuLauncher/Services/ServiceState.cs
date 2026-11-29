@@ -4,7 +4,7 @@ public readonly record struct ServiceState(bool ProcessRunning, bool HealthOk, s
 
 public sealed record StatusSnapshot(
     ServiceState Caddy,
-    ServiceState Php,
     ServiceState Bridge,
-    ServiceState Python
+    ServiceState Python,
+    ServiceState PyWatchdog
 );
