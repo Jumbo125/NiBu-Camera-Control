@@ -34,6 +34,9 @@ public sealed class ScriptRunner
         if (!string.IsNullOrWhiteSpace(detail))
             return $"Fehler (ExitCode={exitCode}): {detail}";
 
+        if (stdout.Contains("\"allOk\":false", StringComparison.OrdinalIgnoreCase))
+            return $"Fehler (ExitCode={exitCode}): Die Prüfung meldet allOk=false; Details stehen in der JSON-Ausgabe.";
+
         return exitCode switch
         {
             1223 => "Abgebrochen: Administratorfreigabe (UAC) wurde verweigert.",
