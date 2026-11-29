@@ -643,28 +643,34 @@ public sealed class AdvancedForm : Form
                     p.Kill(entireProcessTree: true);
                 }
                 catch { }
-                AppendLog($"[{DateTime.Now:HH:mm:ss}] [DONE] {name} -> Timeout");
+                AppendLog($"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> Abgebrochen: Zeitlimit überschritten.");
                 return;
             }
 
             await exitTask;
 
+            var outputText = "";
             if (File.Exists(outFile))
             {
-                var text = File.ReadAllText(outFile);
-                if (!string.IsNullOrWhiteSpace(text))
+                outputText = File.ReadAllText(outFile);
+                if (!string.IsNullOrWhiteSpace(outputText))
                 {
                     AppendLog("----- admin output begin -----");
-                    AppendLog(text.TrimEnd());
+                    AppendLog(outputText.TrimEnd());
                     AppendLog("----- admin output end -----");
                 }
             }
 
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] [DONE] {name} -> ExitCode={p.ExitCode}");
+            var summary = ScriptRunner.DescribeExit(p.ExitCode, outputText, "");
+            AppendLog(
+                p.ExitCode == 0
+                    ? $"[{DateTime.Now:HH:mm:ss}] [OK] {name} -> {summary}"
+                    : $"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> {summary}"
+            );
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] [INFO] UAC abgebrochen.");
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> Abgebrochen: Administratorfreigabe (UAC) wurde verweigert.");
         }
     }
 
@@ -936,7 +942,7 @@ public sealed class AdvancedForm : Form
     // ----------------------------
     // Ports + Dialog
     // ----------------------------
-    private sealed record Ports(int Caddy, int BridgeApi, int Python);
+    private sealed record Ports(int Caddy, int BridgeApi, int Python, int Watchdog);
 
     private sealed class PortDialog : Form
     {
@@ -950,7 +956,7 @@ public sealed class AdvancedForm : Form
             MaximizeBox = false;
             MinimizeBox = false;
             Width = 420;
-            Height = 260;
+            Height = 292;
 
             NumericUpDown Num(int v) =>
                 new()
@@ -964,32 +970,41 @@ public sealed class AdvancedForm : Form
             var nCaddy = Num(initial.Caddy);
             var nApi = Num(initial.BridgeApi);
             var nPy = Num(initial.Python);
+            var nWatchdog = Num(initial.Watchdog);
 
-            var grid = new TableLayoutPanel
+            // Bewusst keine TableLayoutPanel-Zeilen: Bei vier Zeilen konnte WinForms
+            // das letzte Label trotz gleicher Zellkoordinaten eine Zeile tiefer zeichnen.
+            // Ein festes Panel pro Zeile hält Bezeichnung und Eingabefeld zusammen.
+            var grid = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
                 Padding = new Padding(12),
-                AutoSize = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = false,
             };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
 
             void AddRow(string label, Control ctrl)
             {
-                var r = grid.RowCount++;
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-                grid.Controls.Add(
+                var row = new Panel
+                {
+                    Width = 370,
+                    Height = 32,
+                    Margin = Padding.Empty,
+                };
+                row.Controls.Add(
                     new Label
                     {
                         Text = label,
-                        Dock = DockStyle.Fill,
+                        Location = new Point(0, 0),
+                        Size = new Size(244, 32),
+                        AutoEllipsis = true,
                         TextAlign = ContentAlignment.MiddleLeft,
-                    },
-                    0,
-                    r
+                    }
                 );
-                grid.Controls.Add(ctrl, 1, r);
+                ctrl.Location = new Point(244, 4);
+                row.Controls.Add(ctrl);
+                grid.Controls.Add(row);
             }
 
             AddRow(ui.T("adv.port.caddy", UiStrings.Vars(("fallback", "Caddy Port"))), nCaddy);
@@ -1002,6 +1017,12 @@ public sealed class AdvancedForm : Form
 
             if (showPython)
                 AddRow(ui.T("adv.port.python", UiStrings.Vars(("fallback", "Python Port"))), nPy);
+
+            if (showPython)
+                AddRow(
+                    ui.T("adv.port.watchdog", UiStrings.Vars(("fallback", "Python Rescue-Server Port"))),
+                    nWatchdog
+                );
 
             var btnOk = new Button
             {
@@ -1037,7 +1058,8 @@ public sealed class AdvancedForm : Form
                 Result = new Ports(
                     (int)nCaddy.Value,
                     (int)nApi.Value,
-                    (int)nPy.Value
+                    (int)nPy.Value,
+                    (int)nWatchdog.Value
                 );
             };
 
@@ -1058,7 +1080,8 @@ public sealed class AdvancedForm : Form
         var caddy = ConfigReader.ReadCaddyPort(_baseDir);
         var bridge = ConfigReader.ReadBridgePort(_baseDir);
         var py = ConfigReader.ReadPythonPort(_baseDir);
-        return new Ports(caddy, bridge, py);
+        var watchdog = ConfigReader.ReadWatchdogPort(_baseDir);
+        return new Ports(caddy, bridge, py, watchdog);
     }
 
     // ----------------------------
@@ -1125,7 +1148,7 @@ public sealed class AdvancedForm : Form
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ServerConfigPath}");
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ApiServerSettingsPath}");
             AppendLog(
-                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} API={ports.BridgeApi} Python={ports.Python} Watchdog={ConfigReader.DefaultWatchdogPort}"
+                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} API={ports.BridgeApi} Python={ports.Python} Watchdog={ports.Watchdog}"
             );
 
             await RunScriptAdminAsync("launcher\\install.bat", "/nopause", timeoutSeconds: 600);
@@ -1161,7 +1184,7 @@ public sealed class AdvancedForm : Form
             serverConfigTemplatePath,
             ("__BRIDGE_PORT__", ports.BridgeApi),
             ("__PY_PORT__", ports.Python),
-            ("__WATCHDOG_PORT__", ConfigReader.DefaultWatchdogPort)
+            ("__WATCHDOG_PORT__", ports.Watchdog)
         );
 
         var apiServerSettingsPath = CreateFromTemplate(

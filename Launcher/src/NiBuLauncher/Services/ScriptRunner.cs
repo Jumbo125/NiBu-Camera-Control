@@ -16,6 +16,33 @@ public sealed class ScriptRunner
 
     public sealed record BatchResult(int ExitCode, string Stdout, string Stderr, string Summary);
 
+    public static string DescribeExit(int exitCode, string stdout, string stderr)
+    {
+        if (exitCode == 0)
+            return "Erfolgreich beendet.";
+
+        var detail = (stdout + "\n" + stderr)
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .Reverse()
+            .FirstOrDefault(line =>
+                line.Contains("[ERR]", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("ERROR:", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("[MISSING]", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("fehlgeschlagen", StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(detail))
+            return $"Fehler (ExitCode={exitCode}): {detail}";
+
+        return exitCode switch
+        {
+            1223 => "Abgebrochen: Administratorfreigabe (UAC) wurde verweigert.",
+            124 => "Abgebrochen: Zeitlimit überschritten.",
+            125 => "Abgebrochen.",
+            _ => $"Fehler: Das Skript meldete ExitCode={exitCode}. Details stehen in der vorherigen Ausgabe."
+        };
+    }
+
     /// <summary>
     /// Runs a .bat (non-admin) and streams stdout/stderr to UI log.
     /// Optional timeout: null or <=0 means no timeout.
@@ -40,7 +67,11 @@ public sealed class ScriptRunner
         CancellationToken ct = default)
     {
         if (!File.Exists(fullPath))
-            return new BatchResult(2, "", $"File not found: {fullPath}", $"Script fehlt: {fullPath}");
+        {
+            var summary = $"Script fehlt: {fullPath}";
+            _log("[FAIL] " + summary);
+            return new BatchResult(2, "", $"File not found: {fullPath}", summary);
+        }
 
         var psi = new ProcessStartInfo
         {
@@ -110,9 +141,11 @@ public sealed class ScriptRunner
             var exit = p.ExitCode;
             var outText = stdout.ToString();
             var errText = stderr.ToString();
-            var summary = exit == 0 ? "OK" : $"ExitCode={exit}";
+            var summary = DescribeExit(exit, outText, errText);
 
-            _log($"[DONE] {Path.GetFileName(fullPath)} -> {summary}");
+            _log(exit == 0
+                ? $"[OK] {Path.GetFileName(fullPath)} -> {summary}"
+                : $"[FAIL] {Path.GetFileName(fullPath)} -> {summary}");
             return new BatchResult(exit, outText, errText, summary);
         }
         catch (OperationCanceledException)
@@ -169,7 +202,11 @@ public sealed class ScriptRunner
     public async Task<BatchResult> RunBatchElevatedCaptureAsync(string fullPath, string args = "", int timeoutSeconds = 180)
     {
         if (!File.Exists(fullPath))
-            return new BatchResult(2, "", $"File not found: {fullPath}", $"Script fehlt: {fullPath}");
+        {
+            var summary = $"Script fehlt: {fullPath}";
+            _log("[FAIL][ADMIN] " + summary);
+            return new BatchResult(2, "", $"File not found: {fullPath}", summary);
+        }
 
         var logsDir = Path.Combine(_baseDir, "logs");
         Directory.CreateDirectory(logsDir);
@@ -211,8 +248,10 @@ public sealed class ScriptRunner
                 _log(text.TrimEnd());
 
             var exit = p.ExitCode;
-            var summary = exit == 0 ? "OK" : $"ExitCode={exit}";
-            _log($"[DONE][ADMIN] {Path.GetFileName(fullPath)} -> {summary}");
+            var summary = DescribeExit(exit, text, "");
+            _log(exit == 0
+                ? $"[OK][ADMIN] {Path.GetFileName(fullPath)} -> {summary}"
+                : $"[FAIL][ADMIN] {Path.GetFileName(fullPath)} -> {summary}");
 
             return new BatchResult(exit, text, "", summary);
         }
