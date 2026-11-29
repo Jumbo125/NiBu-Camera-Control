@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
+using System.Drawing.Printing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -91,6 +93,9 @@ namespace Fotobox.WebView2Host
                     toggleKioskMode: function () {
                         window.chrome?.webview?.postMessage({ action: 'togglekiosk' });
                     },
+                    printerProperties: function () {
+                        window.chrome?.webview?.postMessage({ action: 'printerproperties' });
+                    },
                     close: function () {
                         window.chrome?.webview?.postMessage({ action: 'close' });
                     },
@@ -146,6 +151,10 @@ namespace Fotobox.WebView2Host
                         ToggleKiosk();
                         break;
 
+                    case "printerproperties":
+                        ShowPrinterProperties();
+                        break;
+
                     case "close":
                     case "exit":
                         Close();
@@ -156,6 +165,77 @@ namespace Fotobox.WebView2Host
             {
             }
         }
+
+        private void ShowPrinterProperties()
+        {
+            var printerSettings = new PrinterSettings();
+            if (!printerSettings.IsValid || string.IsNullOrWhiteSpace(printerSettings.PrinterName))
+            {
+                MessageBox.Show(this,
+                    "Es ist kein verwendbarer Standarddrucker eingerichtet.",
+                    Text,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!OpenPrinter(printerSettings.PrinterName, out var printerHandle, IntPtr.Zero))
+            {
+                MessageBox.Show(this,
+                    "Die Druckereinstellungen konnten nicht geöffnet werden.",
+                    Text,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
+            try
+            {
+                var devModeSize = DocumentProperties(Handle, printerHandle, printerSettings.PrinterName,
+                    IntPtr.Zero, IntPtr.Zero, 0);
+
+                if (devModeSize <= 0)
+                {
+                    return;
+                }
+
+                var devMode = Marshal.AllocHGlobal(devModeSize);
+                try
+                {
+                    if (DocumentProperties(Handle, printerHandle, printerSettings.PrinterName,
+                            devMode, IntPtr.Zero, DmOutBuffer) < 0)
+                    {
+                        return;
+                    }
+
+                    DocumentProperties(Handle, printerHandle, printerSettings.PrinterName,
+                        devMode, devMode, DmInBuffer | DmOutBuffer | DmInPrompt);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(devMode);
+                }
+            }
+            finally
+            {
+                ClosePrinter(printerHandle);
+                Activate();
+            }
+        }
+
+        private const int DmInPrompt = 4;
+        private const int DmOutBuffer = 2;
+        private const int DmInBuffer = 8;
+
+        [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool OpenPrinter(string printerName, out IntPtr printerHandle, IntPtr defaults);
+
+        [DllImport("winspool.drv", CharSet = CharSet.Unicode)]
+        private static extern int DocumentProperties(IntPtr parentWindowHandle, IntPtr printerHandle,
+            string deviceName, IntPtr outputDevMode, IntPtr inputDevMode, int mode);
+
+        [DllImport("winspool.drv", SetLastError = true)]
+        private static extern bool ClosePrinter(IntPtr printerHandle);
 
         private void SetKiosk(bool enabled)
         {

@@ -21,6 +21,7 @@ public:
     void minimizeWindow();
     void restoreWindow();
     void setKioskMode(bool enabled);
+    void showPrinterProperties();
     void requestClose();
 
 protected:
