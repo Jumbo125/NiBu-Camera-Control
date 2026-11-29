@@ -723,7 +723,8 @@ public sealed class AdvancedForm : Form
         var full = Path.GetFullPath(Path.Combine(_baseDir, "launcher\\check_task.bat"));
         var res = await _runner.RunBatchCaptureAsync(full, "/nopause");
 
-        if (res.ExitCode != 0)
+        // ExitCode 1 bedeutet einen gültigen fachlichen Status: nicht installiert.
+        if (res.ExitCode != 0 && res.ExitCode != 1)
         {
             SetRow(
                 2,
@@ -749,20 +750,37 @@ public sealed class AdvancedForm : Form
             );
             if (tc != null)
             {
-                var installed = tc.Installed;
-                var enabled = tc.Enabled;
-                var running = tc.Running;
+                var taskName = string.IsNullOrWhiteSpace(tc.TaskName) ? "?" : tc.TaskName;
+                if (string.Equals(tc.StatusCode, "task_installed", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetRow(
+                        2,
+                        "OK",
+                        _ui.T(
+                            "adv.status.task.installed",
+                            UiStrings.Vars(("fallback", "Taskplaner-Aufgabe '{taskName}' ist installiert."), ("taskName", taskName))
+                        )
+                    );
+                    return;
+                }
 
-                var state = installed
-                    ? (running ? "RUNNING" : (enabled ? "READY" : "DISABLED"))
-                    : "NICHT INSTALLIERT";
+                if (string.Equals(tc.StatusCode, "task_not_installed", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetRow(
+                        2,
+                        "NEIN",
+                        _ui.T(
+                            "adv.status.task.notInstalled",
+                            UiStrings.Vars(("fallback", "Taskplaner-Aufgabe '{taskName}' ist nicht installiert. Bitte \"Taskplaner installieren\" ausführen."), ("taskName", taskName))
+                        )
+                    );
+                    return;
+                }
 
-                var details =
-                    $"installed={(installed ? "yes" : "no")}; enabled={(enabled ? "yes" : "no")}; running={(running ? "yes" : "no")}";
-                if (!string.IsNullOrWhiteSpace(tc.TaskName))
-                    details = $"{tc.TaskName} | {details}";
-
-                SetRow(2, installed ? "OK" : "NEIN", $"{state} | {details}");
+                var details = string.IsNullOrWhiteSpace(tc.Error)
+                    ? $"statusCode={tc.StatusCode ?? "unknown"}"
+                    : tc.Error;
+                SetRow(2, "FEHLER", details);
                 return;
             }
         }
@@ -771,8 +789,8 @@ public sealed class AdvancedForm : Form
             // ignore and fallback to text
         }
 
-        // Fallback: use plain text
-        SetRow(2, "OK", text);
+        // Fallback für alte Prüfer-Versionen ohne JSON-Statuscode.
+        SetRow(2, "FEHLER", text);
     }
 
     private async Task UpdateFirewallStatusAsync()
@@ -780,7 +798,9 @@ public sealed class AdvancedForm : Form
         var full = Path.GetFullPath(Path.Combine(_baseDir, "launcher\\check_firewall.bat"));
         var res = await _runner.RunBatchCaptureAsync(full, "/nopause");
 
-        if (res.ExitCode != 0)
+        // ExitCode 1 bedeutet bei diesem Check einen fachlichen Status
+        // (mindestens eine Regel fehlt). Das JSON darunter enthält die Details.
+        if (res.ExitCode != 0 && res.ExitCode != 1)
         {
             SetRow(1, "FEHLER", res.Summary);
             return;
@@ -805,22 +825,28 @@ public sealed class AdvancedForm : Form
                 return;
             }
 
-            var parts = fw.Ports.Select(p =>
+            if (string.Equals(fw.StatusCode, "firewall_ok", StringComparison.OrdinalIgnoreCase))
             {
-                var port = p.Port?.ToString() ?? "?";
-                var ok = p.Freigegeben ? "ok" : "fail";
-                var err = string.IsNullOrWhiteSpace(p.Error) ? "" : $"({p.Error})";
-                return $"{p.Name}:{port}={ok}{err}";
-            });
+                SetRow(1, "OK", _ui.T("adv.status.firewall.installed", UiStrings.Vars(("fallback", "Alle Firewall-Regeln sind installiert."))));
+                return;
+            }
 
-            var allNotFound =
-                fw.Ports.Count > 0
-                && fw.Ports.All(p =>
-                    string.Equals(p.Error, "not found", StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(fw.StatusCode, "firewall_rules_missing", StringComparison.OrdinalIgnoreCase))
+            {
+                var missing = (fw.MissingRules.Count > 0 ? fw.MissingRules : fw.Ports.Where(p => !p.Freigegeben))
+                    .Select(p => $"{p.Name} ({p.Port?.ToString() ?? "?"})");
+                SetRow(
+                    1,
+                    "TEILWEISE",
+                    _ui.T(
+                        "adv.status.firewall.rulesMissing",
+                        UiStrings.Vars(("fallback", "Firewall-Regeln fehlen: {rules}. Bitte \"Firewall installieren\" ausführen."), ("rules", string.Join(", ", missing)))
+                    )
                 );
-            var state = fw.AllOk ? "OK" : (allNotFound ? "NICHT INSTALLIERT" : "TEILWEISE");
+                return;
+            }
 
-            SetRow(1, state, string.Join("; ", parts));
+            SetRow(1, "FEHLER", string.IsNullOrWhiteSpace(fw.Error) ? "statusCode=" + (fw.StatusCode ?? "unknown") : fw.Error);
         }
         catch
         {
@@ -1345,8 +1371,11 @@ public sealed class AdvancedForm : Form
     // ----------------------------
     private sealed class FirewallCheck
     {
+        public string? StatusCode { get; set; }
         public bool AllOk { get; set; }
         public List<FirewallPort> Ports { get; set; } = new();
+        public List<FirewallPort> MissingRules { get; set; } = new();
+        public string? Error { get; set; }
     }
 
     private sealed class FirewallPort
@@ -1359,10 +1388,12 @@ public sealed class AdvancedForm : Form
 
     private sealed class TaskCheck
     {
+        public string? StatusCode { get; set; }
         public bool Installed { get; set; }
         public bool Enabled { get; set; }
         public bool Running { get; set; }
         public string TaskName { get; set; } = "";
+        public string? Error { get; set; }
     }
 
     private async Task WindowsTweaksWithWarningAsync()
