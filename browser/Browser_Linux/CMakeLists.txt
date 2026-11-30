@@ -21,6 +21,7 @@ qt_add_executable(fotobox-qtwebengine-host
     src/mainwindow.cpp
 )
 
+
 target_link_libraries(fotobox-qtwebengine-host PRIVATE
     Qt6::Widgets
     Qt6::WebEngineWidgets
