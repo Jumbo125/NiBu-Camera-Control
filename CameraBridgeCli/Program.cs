@@ -26,34 +26,49 @@ internal static class Program
                 "cameras" => await CamerasCommand.RunAsync(client, commandArgs),
                 "settings" => await SettingsCommand.RunAsync(client, commandArgs),
                 "restart" => await RestartCommand.RunAsync(client, commandArgs),
+                "worker_status" or "worker-status" => await WorkerCommand.StatusAsync(client, commandArgs),
+                "worker_start" or "worker-start" => await WorkerCommand.StartAsync(client, commandArgs),
+                "worker_restart" or "worker-restart" => await WorkerCommand.RestartAsync(client, commandArgs),
+                "worker_show_devices" or "worker-show-devices" => await WorkerCommand.ShowDevicesAsync(client, commandArgs),
+                "worker_select_device_id" or "worker-select-device-id" => await WorkerCommand.SelectByIdAsync(client, commandArgs),
+                "worker_select_device_serial" or "worker-select-device-serial" => await WorkerCommand.SelectBySerialAsync(client, commandArgs),
                 _ => throw new CliArgumentException($"Unbekannter Befehl: {command}"),
             };
         }
         catch (CliArgumentException ex)
         {
-            Console.Error.WriteLine(ex.Message);
+            WriteError("invalid_args", ex.Message);
             return ExitCodes.InvalidArgs;
         }
         catch (BridgeHttpException ex)
         {
-            Console.Error.WriteLine(ex.Message);
+            WriteError(ex.ExitCode == ExitCodes.Unauthorized ? "unauthorized" : "api_error", ex.Message);
             return ex.ExitCode;
         }
         catch (UriFormatException ex)
         {
-            Console.Error.WriteLine($"Ungültige --url: {ex.Message}");
+            WriteError("invalid_url", $"Ungültige --url: {ex.Message}");
             return ExitCodes.InvalidArgs;
         }
         catch (TaskCanceledException ex)
         {
-            Console.Error.WriteLine($"ApiServer nicht erreichbar (Timeout): {ex.Message}");
+            WriteError("timeout", $"ApiServer nicht erreichbar (Timeout): {ex.Message}");
             return ExitCodes.ConnectionError;
         }
         catch (HttpRequestException ex)
         {
-            Console.Error.WriteLine($"ApiServer nicht erreichbar: {ex.Message}");
+            WriteError("connection_error", $"ApiServer nicht erreichbar: {ex.Message}");
             return ExitCodes.ConnectionError;
         }
+    }
+
+    private static void WriteError(string code, string message)
+    {
+        Console.Error.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            ok = false,
+            error = new { code, message },
+        }));
     }
 
     // --url/--api-key können an beliebiger Stelle in den Argumenten stehen; alles andere
@@ -92,6 +107,15 @@ internal static class Program
               cameras
               settings [--iso <v>] [--shutter <v>] [--white-balance <v>]
               restart
+              worker_status
+              worker_start
+              worker_restart
+              worker_show_devices
+              worker_select_device_id <id>
+              worker_select_device_serial <seriennummer>
+
+            Die Worker-Befehle sind auch mit Bindestrichen statt Unterstrichen gültig,
+            z. B. worker-select-device-serial.
 
             Verbindung:
               --url <url>        Basis-URL des ApiServers (Default: http://127.0.0.1:8052,

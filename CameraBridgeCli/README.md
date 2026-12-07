@@ -31,10 +31,25 @@ CameraBridgeCli.exe status
 CameraBridgeCli.exe cameras
 CameraBridgeCli.exe settings --iso 400
 CameraBridgeCli.exe restart
+CameraBridgeCli.exe worker_status
+CameraBridgeCli.exe worker_start
+CameraBridgeCli.exe worker_restart
+CameraBridgeCli.exe worker_show_devices
+CameraBridgeCli.exe worker_select_device_serial "ABC123"
+CameraBridgeCli.exe worker_select_device_id 0
 ```
 
 Jeder Befehl entspricht einem einzelnen HTTP-Call an den ApiServer und gibt dessen Antwort als
 JSON auf stdout aus (Details und die genaue Endpunkt-Zuordnung in [spec.md](spec.md)).
+
+Die Worker-Befehle können alternativ mit Bindestrichen geschrieben werden, beispielsweise
+`worker-select-device-serial`. Ihre Ausgabe ist JSON und deshalb direkt mit `json_decode()`
+in PHP bzw. `json.loads()` in Python auswertbar. Für die Geräteauswahl ist die Seriennummer
+der ID vorzuziehen, da sich IDs nach einem erneuten Erkennen der Geräte ändern können.
+
+Auch Fehler werden als JSON auf `stderr` ausgegeben, zum Beispiel
+`{ "ok": false, "error": { "code": "api_error", "message": "..." } }`. Der Exit-Code
+bleibt die verlässliche Unterscheidung zwischen Erfolg (`0`) und Fehler.
 
 ## Verbindung konfigurieren
 

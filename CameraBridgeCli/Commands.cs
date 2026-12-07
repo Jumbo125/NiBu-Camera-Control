@@ -168,3 +168,73 @@ internal static class RestartCommand
         return ExitCodes.Success;
     }
 }
+
+internal static class WorkerCommand
+{
+    public static async Task<int> StatusAsync(BridgeClient client, List<string> args)
+    {
+        RequireNoArguments(args, "worker_status");
+        Console.WriteLine(await client.GetJsonAsync("/api/worker/ping"));
+        return ExitCodes.Success;
+    }
+
+    public static async Task<int> StartAsync(BridgeClient client, List<string> args)
+    {
+        RequireNoArguments(args, "worker_start");
+        Console.WriteLine(await client.PostForJsonAsync("/api/worker/restart", null));
+        return ExitCodes.Success;
+    }
+
+    public static async Task<int> RestartAsync(BridgeClient client, List<string> args)
+    {
+        RequireNoArguments(args, "worker_restart");
+        Console.WriteLine(await client.PostForJsonAsync("/api/worker/restart", null));
+        return ExitCodes.Success;
+    }
+
+    public static async Task<int> ShowDevicesAsync(BridgeClient client, List<string> args)
+    {
+        RequireNoArguments(args, "worker_show_devices");
+        Console.WriteLine(await client.GetJsonAsync("/api/cameras"));
+        return ExitCodes.Success;
+    }
+
+    public static async Task<int> SelectByIdAsync(BridgeClient client, List<string> args)
+    {
+        if (args.Count != 1 || !int.TryParse(args[0], out var id) || id < 0)
+            throw new CliArgumentException("worker_select_device_id benötigt genau eine nicht-negative ID.");
+
+        await client.PostForTextAsync($"/api/select?id={id}", null);
+        WriteSelectionResult("id", id);
+        return ExitCodes.Success;
+    }
+
+    public static async Task<int> SelectBySerialAsync(BridgeClient client, List<string> args)
+    {
+        if (args.Count != 1 || string.IsNullOrWhiteSpace(args[0]))
+            throw new CliArgumentException("worker_select_device_serial benötigt genau eine Seriennummer.");
+
+        var serial = args[0];
+        await client.PostForTextAsync($"/api/select?serial={Uri.EscapeDataString(serial)}", null);
+        WriteSelectionResult("serial", serial);
+        return ExitCodes.Success;
+    }
+
+    private static void RequireNoArguments(List<string> args, string command)
+    {
+        if (args.Count > 0)
+            throw new CliArgumentException($"{command} erwartet keine weiteren Argumente.");
+    }
+
+    // /api/select antwortet mit Text "ok". Die CLI gibt für beide Auswahlbefehle
+    // stattdessen ein stabiles JSON-Objekt aus, damit Aufrufer es direkt parsen können.
+    private static void WriteSelectionResult(string selectedBy, object value)
+    {
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            ok = true,
+            selectedBy,
+            value,
+        }));
+    }
+}

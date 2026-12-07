@@ -101,11 +101,30 @@ sind davon unabhängig immer öffentlich (`BridgeApiEndpointMappings.IsPublic`).
   nicht "Restart ApiServer".
 - Antwort: JSON-Objekt mit `ok`/`error` (Form abhängig von `WorkerProcessManager`-Rückgabewert).
 
+### Worker- und Gerätebefehle
+
+Die folgenden Befehle akzeptieren ebenso die Schreibweise mit Bindestrichen anstelle von
+Unterstrichen. Ihre erfolgreiche stdout-Ausgabe ist immer JSON und damit direkt aus PHP oder
+Python parsebar.
+
+| CLI-Befehl | HTTP-Request | JSON-Ausgabe / Bedeutung |
+|---|---|---|
+| `worker_status` | `GET /api/worker/ping` | `{ "ok": true, "ms": 12 }`; echter Named-Pipe-Ping zum Worker |
+| `worker_start` | `POST /api/worker/restart` | `{ "ok": true, "error": null }`; startet Worker.exe |
+| `worker_restart` | `POST /api/worker/restart` | wie `worker_start`; Single-Instance-Worker ersetzt die alte Instanz |
+| `worker_show_devices` | `GET /api/cameras` | Array der verfügbaren `CameraInfoDto`-Objekte |
+| `worker_select_device_id <id>` | `POST /api/select?id=<id>` | `{ "ok": true, "selectedBy": "id", "value": 0 }` |
+| `worker_select_device_serial <serial>` | `POST /api/select?serial=<serial>` | `{ "ok": true, "selectedBy": "serial", "value": "ABC123" }` |
+
+Die Geräteauswahl wird vom ApiServer zum Worker weitergereicht. Der Worker muss deshalb
+erreichbar sein; er wird bei `worker_start`/`worker_restart` durch den ApiServer gestartet.
+Für eine stabile Zuordnung sollte `worker_select_device_serial` bevorzugt werden.
+
 ## 4. Nicht im Scope (v1)
 
 Bewusst nicht als eigene CLI-Befehle abgebildet, obwohl der ApiServer sie anbietet:
-`/api/select`, `/api/refresh`, `/api/liveview/fps`, `/api/watchdog`,
-`/api/camera/recovery/reset`, `/api/worker/reachable`, `/api/worker/ping`,
+`/api/refresh`, `/api/liveview/fps`, `/api/watchdog`,
+`/api/camera/recovery/reset`, `/api/worker/reachable`,
 `/api/capture-liveview`, MJPEG-Stream-Anzeige. Können bei Bedarf später nach demselben Muster
 (Tabelle oben erweitern → implementieren) ergänzt werden.
 
@@ -127,3 +146,14 @@ passendem HTTP-Status (404/409/422/504/500). Das CLI:
 JSON-Antworten werden unverändert (ggf. eingerückt) auf stdout ausgegeben. Text-Antworten
 (`ok`) werden 1:1 durchgereicht. Keine zusätzliche Interpretation/Umformatierung der Felder,
 damit die CLI-Ausgabe 1:1 mit der dokumentierten ApiServer-API übereinstimmt.
+
+Die Worker- und Gerätebefehle geben bei Erfolg ausschließlich JSON auf stdout aus. Fehler
+werden als JSON auf stderr ausgegeben und haben stets dieses Schema:
+
+```json
+{ "ok": false, "error": { "code": "invalid_args", "message": "..." } }
+```
+
+Der Exit-Code bleibt maßgeblich: `0` ist Erfolg, jeder andere Code ist ein Fehler gemäß
+Abschnitt 5. Beim `worker_status` ist zusätzlich das JSON-Feld `ok` zu prüfen, weil ein
+nicht erreichbarer Worker als reguläre API-Antwort `{ "ok": false, ... }` zurückkommt.
