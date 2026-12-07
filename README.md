@@ -163,6 +163,24 @@ Typische Aufgaben:
 - Capture als Datei oder JPEG ausführen
 - optionalen USB-/Reconnect-Watchdog steuern
 
+### CameraBridgeCli
+
+`CameraBridgeCli.exe` ist das kleine Kommandozeilen-Tool für Skripte, PHP und Python. Es
+spricht ausschließlich mit dem ApiServer per HTTP; die eigentliche Kamerasteuerung und
+Geräteauswahl führt der Worker aus.
+
+```powershell
+CameraBridgeCli.exe worker_status
+CameraBridgeCli.exe worker_show_devices
+CameraBridgeCli.exe worker_select_device_serial "ABC123"
+CameraBridgeCli.exe worker_start
+```
+
+Die Worker-Befehle geben bei Erfolg JSON auf `stdout` aus; Fehler werden als JSON auf
+`stderr` geschrieben und zusätzlich durch den Exit-Code signalisiert. Die Auswahl per
+Seriennummer ist stabiler als die Auswahl über eine numerische Geräte-ID. Weitere Details
+und alle Befehle stehen in [`CameraBridgeCli/README.md`](CameraBridgeCli/README.md).
+
 ### NiBu-Photobox-Browser
 
 Der **NiBu-Photobox-Browser** ist ein lokaler Browser-Host auf Basis von **WebView2** für einen flüssigeren Workflow bei der Steuerung der Photobox-Oberfläche direkt aus HTML / JavaScript.
@@ -527,6 +545,24 @@ Typical tasks:
 - read and write camera settings
 - execute capture as file or JPEG
 - manage optional USB / reconnect watchdog behavior
+
+### CameraBridgeCli
+
+`CameraBridgeCli.exe` is the small command-line tool for scripts, PHP and Python. It talks
+to the API server exclusively over HTTP; the worker performs the actual camera control and
+device selection.
+
+```powershell
+CameraBridgeCli.exe worker_status
+CameraBridgeCli.exe worker_show_devices
+CameraBridgeCli.exe worker_select_device_serial "ABC123"
+CameraBridgeCli.exe worker_start
+```
+
+Worker commands write JSON to `stdout` on success. Errors are written as JSON to `stderr`
+and are additionally indicated by the exit code. Selecting by serial number is more stable
+than selecting by numeric device ID. See [`CameraBridgeCli/README.md`](CameraBridgeCli/README.md)
+for the complete command reference.
 
 ### NiBu-Photobox-Browser
 

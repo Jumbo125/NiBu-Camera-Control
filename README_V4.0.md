@@ -72,6 +72,25 @@ Die Funktion steht nur innerhalb des NiBu-Photobox-Browsers zur Verfügung, nich
 - Der Dialog ist modal mit dem Kioskfenster verbunden; nach dem Schließen wird das Kioskfenster wieder aktiviert.
 - Für den Linux-Browser wird zusätzlich das Qt-Modul `PrintSupport` benötigt.
 
+## CameraBridgeCli
+
+Für Skripte, PHP und Python steht zusätzlich `CameraBridgeCli.exe` zur Verfügung. Das Tool
+kommuniziert per HTTP mit dem ApiServer; die Kamera und die Geräteauswahl werden weiterhin
+vom Worker gesteuert.
+
+```powershell
+CameraBridgeCli.exe worker_status
+CameraBridgeCli.exe worker_show_devices
+CameraBridgeCli.exe worker_select_device_serial "ABC123"
+CameraBridgeCli.exe worker_start
+CameraBridgeCli.exe worker_restart
+```
+
+Die Worker-Befehle geben bei Erfolg JSON auf `stdout` aus. Fehler werden als JSON auf
+`stderr` ausgegeben und zusätzlich über einen Exit-Code signalisiert. Die Auswahl per
+Seriennummer ist stabiler als die Auswahl über eine numerische Geräte-ID. Die vollständige
+Befehlsreferenz befindet sich in [`CameraBridgeCli/README.md`](CameraBridgeCli/README.md).
+
 ## Technische Hinweise
 
 - Die Windows-Druckerfunktion nutzt das native Windows-Druckertreiberfenster; es wird kein Druckauftrag ausgelöst.
@@ -83,6 +102,6 @@ Die Funktion steht nur innerhalb des NiBu-Photobox-Browsers zur Verfügung, nich
 | Bereich | Wichtige Dateien |
 |---|---|
 | Launcher | `Launcher/src/NiBuLauncher/AdvancedForm.cs`, `Services/ConfigReader.cs`, `Services/PreflightChecker.cs`, `Services/StatusChecker.cs`, `Services/Watchdog.cs`, `Services/ScriptRunner.cs` |
+| CameraBridgeCli | `CameraBridgeCli/Program.cs`, `CameraBridgeCli/Commands.cs`, `CameraBridgeCli/README.md` |
 | Windows-Browser | `browser/MainForm.cs` |
 | Linux-Browser | `browser/Browser_Linux/src/mainwindow.cpp`, `hostbridge.*`, `CMakeLists.txt` |
-

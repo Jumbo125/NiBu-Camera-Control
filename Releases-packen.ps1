@@ -2,7 +2,7 @@
     Erstellt die Release-ZIPs (inkl. SHA256) fuer:
       - DNP CLI               -> DEV\Releases\<version>\DNP_<version>.zip
       - Camera-Control Bundle -> DEV\Releases\<version>\CameraControl_<version>.zip
-        (ApiServer, Worker, Browser, Launcher, Extern_PC)
+        (ApiServer, Worker, Browser, Launcher, CameraBridgeCli, Extern_PC)
 
     Es wird NICHT compiliert. Es werden nur bereits vorhandene Release-Ordner
     gezippt. Fehlt ein Release-Ordner, bricht das Script mit einer klaren
@@ -103,7 +103,7 @@ Write-Host "  ZIP    -> $dnpZip"
 New-Sha256File -FilePath $dnpZip
 
 # ---------------------------------------------------------------------------
-# 2) Camera-Control Bundle (ApiServer, Worker, Browser, Launcher, Extern_PC)
+# 2) Camera-Control Bundle (ApiServer, Worker, Browser, Launcher, CameraBridgeCli, Extern_PC)
 # ---------------------------------------------------------------------------
 Write-Host "`n--- Camera-Control ---" -ForegroundColor Yellow
 
@@ -111,12 +111,14 @@ $apiServerDir = Join-Path $Root "APIServer\Photobox.Bridge.ApiServer\bin\Release
 $workerDir    = Join-Path $Root "Worker\Photobox.CameraBridge\bin\Release\net48\win-x86\publish"
 $browserDir   = Join-Path $Root "Browser\bin\Release\net8.0-windows\win-x64\publish"
 $launcherDir  = Join-Path $Root "Launcher\src\NiBuLauncher\bin\Release\net8.0-windows\win-x64\publish"
+$cliDir       = Join-Path $Root "CameraBridgeCli\bin\Release\net8.0\win-x64\publish"
 $externPcDir  = Join-Path $Root "Extern_PC (Pi-Pico)"
 
 Assert-ReleaseDir -Path $apiServerDir -ProjectName "ApiServer"
 Assert-ReleaseDir -Path $workerDir    -ProjectName "Worker"
 Assert-ReleaseDir -Path $browserDir   -ProjectName "Browser"
 Assert-ReleaseDir -Path $launcherDir  -ProjectName "Launcher"
+Assert-ReleaseDir -Path $cliDir       -ProjectName "CameraBridgeCli"
 Assert-ReleaseDir -Path $externPcDir  -ProjectName "Extern_PC (Pi-Pico)"
 
 $cameraZip = Join-Path $OutDir "CameraControl_$Version.zip"
@@ -126,6 +128,7 @@ New-ZipFromFolders -ZipPath $cameraZip -Entries @(
     @{ Source = $workerDir;    Dest = 'Worker' }
     @{ Source = $browserDir;   Dest = 'Browser' }
     @{ Source = $launcherDir;  Dest = 'Launcher' }
+    @{ Source = $cliDir;       Dest = 'CameraBridgeCli' }
     @{ Source = $externPcDir;  Dest = 'Extern_PC (Pi-Pico)' }
 )
 Write-Host "  ZIP    -> $cameraZip"
