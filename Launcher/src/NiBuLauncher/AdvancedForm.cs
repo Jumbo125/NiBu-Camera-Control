@@ -9,7 +9,7 @@
 // ✅ Firewall/Task Install/Uninstall Buttons laufen per UAC (ELEVATED, UseShellExecute=true)
 // ✅ Checks laufen NICHT elevated und immer mit /nopause
 // ✅ Manual Install: zusätzlicher Button "Desktop Shortcut" -> create_open_app_shortcut.bat (non-admin)
-// ✅ Edit Ports(Caddy/PHP) -> nutzt bestehenden PortDialog mit Flags und ruft edit_ports.bat elevated
+// ✅ Edit Ports(Caddy) -> nutzt bestehenden PortDialog mit Flags und ruft edit_ports.bat elevated
 // ✅ NEW: Kiosk-Autostart nur noch als Hinweis + anklickbarer Link zum Windows-Autostart-Ordner
 // ✅ Fenster startet maximiert; linker Bereich ist scrollbar; Manual-Install-Frame ist höher
 
@@ -242,7 +242,7 @@ public sealed class AdvancedForm : Form
                     )
             )
         );
-        f2.Controls.Add(Btn(out _btn_editPort, EditCaddyPhpPortsAsync));
+        f2.Controls.Add(Btn(out _btn_editPort, EditCaddyPortAsync));
         f2.Controls.Add(Btn(out _btnWinTweaks, WindowsTweaksWithWarningAsync));
         f2.Controls.Add(
             Btn(
@@ -445,7 +445,7 @@ public sealed class AdvancedForm : Form
         if (_btn_editPort != null)
             _btn_editPort.Text = _ui.T(
                 "adv.btn.editPort",
-                UiStrings.Vars(("fallback", "Edit Ports(Caddy/PHP)"))
+                UiStrings.Vars(("fallback", "Edit Ports(Caddy)"))
             );
         if (_btnShortcut != null)
             _btnShortcut.Text = _ui.T(
@@ -643,28 +643,34 @@ public sealed class AdvancedForm : Form
                     p.Kill(entireProcessTree: true);
                 }
                 catch { }
-                AppendLog($"[{DateTime.Now:HH:mm:ss}] [DONE] {name} -> Timeout");
+                AppendLog($"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> Abgebrochen: Zeitlimit überschritten.");
                 return;
             }
 
             await exitTask;
 
+            var outputText = "";
             if (File.Exists(outFile))
             {
-                var text = File.ReadAllText(outFile);
-                if (!string.IsNullOrWhiteSpace(text))
+                outputText = File.ReadAllText(outFile);
+                if (!string.IsNullOrWhiteSpace(outputText))
                 {
                     AppendLog("----- admin output begin -----");
-                    AppendLog(text.TrimEnd());
+                    AppendLog(outputText.TrimEnd());
                     AppendLog("----- admin output end -----");
                 }
             }
 
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] [DONE] {name} -> ExitCode={p.ExitCode}");
+            var summary = ScriptRunner.DescribeExit(p.ExitCode, outputText, "");
+            AppendLog(
+                p.ExitCode == 0
+                    ? $"[{DateTime.Now:HH:mm:ss}] [OK] {name} -> {summary}"
+                    : $"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> {summary}"
+            );
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] [INFO] UAC abgebrochen.");
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] [FAIL] {name} -> Abgebrochen: Administratorfreigabe (UAC) wurde verweigert.");
         }
     }
 
@@ -717,7 +723,8 @@ public sealed class AdvancedForm : Form
         var full = Path.GetFullPath(Path.Combine(_baseDir, "launcher\\check_task.bat"));
         var res = await _runner.RunBatchCaptureAsync(full, "/nopause");
 
-        if (res.ExitCode != 0)
+        // ExitCode 1 bedeutet einen gültigen fachlichen Status: nicht installiert.
+        if (res.ExitCode != 0 && res.ExitCode != 1)
         {
             SetRow(
                 2,
@@ -743,20 +750,37 @@ public sealed class AdvancedForm : Form
             );
             if (tc != null)
             {
-                var installed = tc.Installed;
-                var enabled = tc.Enabled;
-                var running = tc.Running;
+                var taskName = string.IsNullOrWhiteSpace(tc.TaskName) ? "?" : tc.TaskName;
+                if (string.Equals(tc.StatusCode, "task_installed", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetRow(
+                        2,
+                        "OK",
+                        _ui.T(
+                            "adv.status.task.installed",
+                            UiStrings.Vars(("fallback", "Taskplaner-Aufgabe '{taskName}' ist installiert."), ("taskName", taskName))
+                        )
+                    );
+                    return;
+                }
 
-                var state = installed
-                    ? (running ? "RUNNING" : (enabled ? "READY" : "DISABLED"))
-                    : "NICHT INSTALLIERT";
+                if (string.Equals(tc.StatusCode, "task_not_installed", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetRow(
+                        2,
+                        "NEIN",
+                        _ui.T(
+                            "adv.status.task.notInstalled",
+                            UiStrings.Vars(("fallback", "Taskplaner-Aufgabe '{taskName}' ist nicht installiert. Bitte \"Taskplaner installieren\" ausführen."), ("taskName", taskName))
+                        )
+                    );
+                    return;
+                }
 
-                var details =
-                    $"installed={(installed ? "yes" : "no")}; enabled={(enabled ? "yes" : "no")}; running={(running ? "yes" : "no")}";
-                if (!string.IsNullOrWhiteSpace(tc.TaskName))
-                    details = $"{tc.TaskName} | {details}";
-
-                SetRow(2, installed ? "OK" : "NEIN", $"{state} | {details}");
+                var details = string.IsNullOrWhiteSpace(tc.Error)
+                    ? $"statusCode={tc.StatusCode ?? "unknown"}"
+                    : tc.Error;
+                SetRow(2, "FEHLER", details);
                 return;
             }
         }
@@ -765,8 +789,8 @@ public sealed class AdvancedForm : Form
             // ignore and fallback to text
         }
 
-        // Fallback: use plain text
-        SetRow(2, "OK", text);
+        // Fallback für alte Prüfer-Versionen ohne JSON-Statuscode.
+        SetRow(2, "FEHLER", text);
     }
 
     private async Task UpdateFirewallStatusAsync()
@@ -774,7 +798,9 @@ public sealed class AdvancedForm : Form
         var full = Path.GetFullPath(Path.Combine(_baseDir, "launcher\\check_firewall.bat"));
         var res = await _runner.RunBatchCaptureAsync(full, "/nopause");
 
-        if (res.ExitCode != 0)
+        // ExitCode 1 bedeutet bei diesem Check einen fachlichen Status
+        // (mindestens eine Regel fehlt). Das JSON darunter enthält die Details.
+        if (res.ExitCode != 0 && res.ExitCode != 1)
         {
             SetRow(1, "FEHLER", res.Summary);
             return;
@@ -799,22 +825,28 @@ public sealed class AdvancedForm : Form
                 return;
             }
 
-            var parts = fw.Ports.Select(p =>
+            if (string.Equals(fw.StatusCode, "firewall_ok", StringComparison.OrdinalIgnoreCase))
             {
-                var port = p.Port?.ToString() ?? "?";
-                var ok = p.Freigegeben ? "ok" : "fail";
-                var err = string.IsNullOrWhiteSpace(p.Error) ? "" : $"({p.Error})";
-                return $"{p.Name}:{port}={ok}{err}";
-            });
+                SetRow(1, "OK", _ui.T("adv.status.firewall.installed", UiStrings.Vars(("fallback", "Alle Firewall-Regeln sind installiert."))));
+                return;
+            }
 
-            var allNotFound =
-                fw.Ports.Count > 0
-                && fw.Ports.All(p =>
-                    string.Equals(p.Error, "not found", StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(fw.StatusCode, "firewall_rules_missing", StringComparison.OrdinalIgnoreCase))
+            {
+                var missing = (fw.MissingRules.Count > 0 ? fw.MissingRules : fw.Ports.Where(p => !p.Freigegeben))
+                    .Select(p => $"{p.Name} ({p.Port?.ToString() ?? "?"})");
+                SetRow(
+                    1,
+                    "TEILWEISE",
+                    _ui.T(
+                        "adv.status.firewall.rulesMissing",
+                        UiStrings.Vars(("fallback", "Firewall-Regeln fehlen: {rules}. Bitte \"Firewall installieren\" ausführen."), ("rules", string.Join(", ", missing)))
+                    )
                 );
-            var state = fw.AllOk ? "OK" : (allNotFound ? "NICHT INSTALLIERT" : "TEILWEISE");
+                return;
+            }
 
-            SetRow(1, state, string.Join("; ", parts));
+            SetRow(1, "FEHLER", string.IsNullOrWhiteSpace(fw.Error) ? "statusCode=" + (fw.StatusCode ?? "unknown") : fw.Error);
         }
         catch
         {
@@ -936,7 +968,7 @@ public sealed class AdvancedForm : Form
     // ----------------------------
     // Ports + Dialog
     // ----------------------------
-    private sealed record Ports(int Caddy, int Php, int BridgeApi, int Python);
+    private sealed record Ports(int Caddy, int BridgeApi, int Python, int Watchdog);
 
     private sealed class PortDialog : Form
     {
@@ -950,7 +982,7 @@ public sealed class AdvancedForm : Form
             MaximizeBox = false;
             MinimizeBox = false;
             Width = 420;
-            Height = 260;
+            Height = 292;
 
             NumericUpDown Num(int v) =>
                 new()
@@ -962,39 +994,46 @@ public sealed class AdvancedForm : Form
                 };
 
             var nCaddy = Num(initial.Caddy);
-            var nPhp = Num(initial.Php);
             var nApi = Num(initial.BridgeApi);
             var nPy = Num(initial.Python);
+            var nWatchdog = Num(initial.Watchdog);
 
-            var grid = new TableLayoutPanel
+            // Bewusst keine TableLayoutPanel-Zeilen: Bei vier Zeilen konnte WinForms
+            // das letzte Label trotz gleicher Zellkoordinaten eine Zeile tiefer zeichnen.
+            // Ein festes Panel pro Zeile hält Bezeichnung und Eingabefeld zusammen.
+            var grid = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
                 Padding = new Padding(12),
-                AutoSize = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = false,
             };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
 
             void AddRow(string label, Control ctrl)
             {
-                var r = grid.RowCount++;
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-                grid.Controls.Add(
+                var row = new Panel
+                {
+                    Width = 370,
+                    Height = 32,
+                    Margin = Padding.Empty,
+                };
+                row.Controls.Add(
                     new Label
                     {
                         Text = label,
-                        Dock = DockStyle.Fill,
+                        Location = new Point(0, 0),
+                        Size = new Size(244, 32),
+                        AutoEllipsis = true,
                         TextAlign = ContentAlignment.MiddleLeft,
-                    },
-                    0,
-                    r
+                    }
                 );
-                grid.Controls.Add(ctrl, 1, r);
+                ctrl.Location = new Point(244, 4);
+                row.Controls.Add(ctrl);
+                grid.Controls.Add(row);
             }
 
             AddRow(ui.T("adv.port.caddy", UiStrings.Vars(("fallback", "Caddy Port"))), nCaddy);
-            AddRow(ui.T("adv.port.php", UiStrings.Vars(("fallback", "PHP Port"))), nPhp);
 
             if (showApi)
                 AddRow(
@@ -1004,6 +1043,12 @@ public sealed class AdvancedForm : Form
 
             if (showPython)
                 AddRow(ui.T("adv.port.python", UiStrings.Vars(("fallback", "Python Port"))), nPy);
+
+            if (showPython)
+                AddRow(
+                    ui.T("adv.port.watchdog", UiStrings.Vars(("fallback", "Python Rescue-Server Port"))),
+                    nWatchdog
+                );
 
             var btnOk = new Button
             {
@@ -1038,9 +1083,9 @@ public sealed class AdvancedForm : Form
             {
                 Result = new Ports(
                     (int)nCaddy.Value,
-                    (int)nPhp.Value,
                     (int)nApi.Value,
-                    (int)nPy.Value
+                    (int)nPy.Value,
+                    (int)nWatchdog.Value
                 );
             };
 
@@ -1053,65 +1098,16 @@ public sealed class AdvancedForm : Form
         }
     }
 
+    // Liest die aktuell wirksamen Ports direkt aus den echten Konfigurationsdateien
+    // (launcher\caddy_port.json, ApiServer_settings.json, server_config.json),
+    // nicht aus einer separaten, von niemandem sonst gelesenen Zwischendatei.
     private Ports LoadPortsForDialog()
     {
-        int caddy = 8050,
-            php = 8051,
-            bridge = 8052,
-            py = 8053;
-
-        var p = Path.Combine(_baseDir, "launcher", "port_Settings.txt");
-        if (File.Exists(p))
-        {
-            try
-            {
-                foreach (var raw in File.ReadAllLines(p))
-                {
-                    var line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith("#"))
-                        continue;
-                    var idx = line.IndexOf('=');
-                    if (idx <= 0)
-                        continue;
-
-                    var key = line[..idx].Trim().ToUpperInvariant();
-                    var val = line[(idx + 1)..].Trim();
-
-                    if (!int.TryParse(val, out var n))
-                        continue;
-                    if (n < 1 || n > 65535)
-                        continue;
-
-                    if (key == "CADDY_PORT")
-                        caddy = n;
-                    else if (key == "PHP_PORT")
-                        php = n;
-                    else if (key == "BRIDGE_PORT" || key == "API_PORT")
-                        bridge = n;
-                    else if (key == "PY_PORT" || key == "PYTHON_PORT")
-                        py = n;
-                }
-            }
-            catch { }
-        }
-
-        return new Ports(caddy, php, bridge, py);
-    }
-
-    private void SavePortsForDialog(Ports ports)
-    {
-        var launcherDir = Path.Combine(_baseDir, "launcher");
-        Directory.CreateDirectory(launcherDir);
-
-        var path = Path.Combine(launcherDir, "port_Settings.txt");
-        var text =
-            $"CADDY_PORT={ports.Caddy}\r\n"
-            + $"PHP_PORT={ports.Php}\r\n"
-            + $"BRIDGE_PORT={ports.BridgeApi}\r\n"
-            + $"PY_PORT={ports.Python}\r\n";
-
-        File.WriteAllText(path, text, Encoding.UTF8);
-        AppendLog($"[{DateTime.Now:HH:mm:ss}] port_Settings.txt gespeichert: {path}");
+        var caddy = ConfigReader.ReadCaddyPort(_baseDir);
+        var bridge = ConfigReader.ReadBridgePort(_baseDir);
+        var py = ConfigReader.ReadPythonPort(_baseDir);
+        var watchdog = ConfigReader.ReadWatchdogPort(_baseDir);
+        return new Ports(caddy, bridge, py, watchdog);
     }
 
     // ----------------------------
@@ -1154,7 +1150,7 @@ public sealed class AdvancedForm : Form
         Directory.CreateDirectory(launcherDir);
         Directory.CreateDirectory(defaultConfigDir);
 
-        var caddyPhpTemplatePath = Path.Combine(launcherDir, "caddy_php_port.template.json");
+        var caddyPortTemplatePath = Path.Combine(launcherDir, "caddy_port.template.json");
         var serverConfigTemplatePath = Path.Combine(
             defaultConfigDir,
             "server_config.template.json"
@@ -1167,18 +1163,18 @@ public sealed class AdvancedForm : Form
         try
         {
             var generatedFiles = WriteInstallPortConfigsFromTemplates(
-                caddyPhpTemplatePath,
+                caddyPortTemplatePath,
                 serverConfigTemplatePath,
                 apiServerSettingsTemplatePath,
                 ports
             );
 
             AppendLog($"[{DateTime.Now:HH:mm:ss}] Install-Konfiguration vorbereitet:");
-            AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.CaddyPhpPath}");
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.CaddyPortPath}");
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ServerConfigPath}");
             AppendLog($"[{DateTime.Now:HH:mm:ss}] {generatedFiles.ApiServerSettingsPath}");
             AppendLog(
-                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} PHP={ports.Php} API={ports.BridgeApi} Python={ports.Python}"
+                $"[{DateTime.Now:HH:mm:ss}] Ports: Caddy={ports.Caddy} API={ports.BridgeApi} Python={ports.Python} Watchdog={ports.Watchdog}"
             );
 
             await RunScriptAdminAsync("launcher\\install.bat", "/nopause", timeoutSeconds: 600);
@@ -1199,30 +1195,31 @@ public sealed class AdvancedForm : Form
     }
 
     private static GeneratedInstallFiles WriteInstallPortConfigsFromTemplates(
-        string caddyPhpTemplatePath,
+        string caddyPortTemplatePath,
         string serverConfigTemplatePath,
         string apiServerSettingsTemplatePath,
         Ports ports
     )
     {
-        var caddyPhpPath = CreateFromTemplate(
-            caddyPhpTemplatePath,
-            ("__CADDY_PORT__", ports.Caddy),
-            ("__PHP_PORT__", ports.Php)
+        var caddyPortPath = CreateFromTemplate(
+            caddyPortTemplatePath,
+            ("__CADDY_PORT__", ports.Caddy)
         );
 
         var serverConfigPath = CreateFromTemplate(
             serverConfigTemplatePath,
             ("__BRIDGE_PORT__", ports.BridgeApi),
-            ("__PY_PORT__", ports.Python)
+            ("__PY_PORT__", ports.Python),
+            ("__WATCHDOG_PORT__", ports.Watchdog)
         );
 
         var apiServerSettingsPath = CreateFromTemplate(
             apiServerSettingsTemplatePath,
-            ("__BRIDGE_PORT__", ports.BridgeApi)
+            ("__BRIDGE_PORT__", ports.BridgeApi),
+            ("__CADDY_PORT__", ports.Caddy)
         );
 
-        return new GeneratedInstallFiles(caddyPhpPath, serverConfigPath, apiServerSettingsPath);
+        return new GeneratedInstallFiles(caddyPortPath, serverConfigPath, apiServerSettingsPath);
     }
 
     private static string CreateFromTemplate(
@@ -1290,15 +1287,15 @@ public sealed class AdvancedForm : Form
     }
 
     private sealed record GeneratedInstallFiles(
-        string CaddyPhpPath,
+        string CaddyPortPath,
         string ServerConfigPath,
         string ApiServerSettingsPath
     );
 
     // ----------------------------
-    // Edit only Caddy/PHP (ELEVATED)
+    // Edit only Caddy (ELEVATED)
     // ----------------------------
-    private async Task EditCaddyPhpPortsAsync()
+    private async Task EditCaddyPortAsync()
     {
         var initial = LoadPortsForDialog();
 
@@ -1308,11 +1305,10 @@ public sealed class AdvancedForm : Form
 
         var p = dlg.Result;
 
-        SavePortsForDialog(p);
-
+        // edit_ports.bat schreibt launcher\caddy_port.json selbst aus /caddy.
         await RunScriptAdminAsync(
             "launcher\\edit_ports.bat",
-            $"/caddy {p.Caddy} /php {p.Php} /nopause",
+            $"/caddy {p.Caddy} /nopause",
             timeoutSeconds: 30
         );
     }
@@ -1375,8 +1371,11 @@ public sealed class AdvancedForm : Form
     // ----------------------------
     private sealed class FirewallCheck
     {
+        public string? StatusCode { get; set; }
         public bool AllOk { get; set; }
         public List<FirewallPort> Ports { get; set; } = new();
+        public List<FirewallPort> MissingRules { get; set; } = new();
+        public string? Error { get; set; }
     }
 
     private sealed class FirewallPort
@@ -1389,10 +1388,12 @@ public sealed class AdvancedForm : Form
 
     private sealed class TaskCheck
     {
+        public string? StatusCode { get; set; }
         public bool Installed { get; set; }
         public bool Enabled { get; set; }
         public bool Running { get; set; }
         public string TaskName { get; set; } = "";
+        public string? Error { get; set; }
     }
 
     private async Task WindowsTweaksWithWarningAsync()

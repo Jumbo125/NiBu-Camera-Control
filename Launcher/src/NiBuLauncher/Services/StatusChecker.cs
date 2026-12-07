@@ -17,35 +17,42 @@ public sealed class StatusChecker
 
     public async Task<StatusSnapshot> GetSnapshotAsync()
     {
-        var (caddyPort, phpPort) = ReadCaddyPhpPorts();
-        var bridgePort = ReadBridgePort();
-        var pythonPort = ReadPythonPort();
+        var caddyPort = ConfigReader.ReadCaddyPort(_baseDir);
+        var bridgePort = ConfigReader.ReadBridgePort(_baseDir);
+        var pythonPort = ConfigReader.ReadPythonPort(_baseDir);
+        var watchdogPort = ConfigReader.ReadWatchdogPort(_baseDir);
 
         var caddy = await CheckHttpAsync(
             "caddy_windows_amd64.exe",
             $"http://127.0.0.1:{caddyPort}/watchdog/_health.txt",
-            expectOkText: true,
+            HealthExpectation.PlainOkText,
             timeoutMs: _config.CaddyTimeoutMs);
-
-        var php = await CheckHttpAsync(
-            "php-cgi.exe",
-            $"http://127.0.0.1:{caddyPort}/watchdog/_php_ping.php",
-            expectOkText: true,
-            timeoutMs: _config.PhpTimeoutMs);
 
         var bridge = await CheckHttpAsync(
             "Photobox.Bridge.ApiServer.exe",
             $"http://127.0.0.1:{bridgePort}/api/status",
-            expectOkText: false,
+            HealthExpectation.AnySuccess,
             timeoutMs: _config.BridgeTimeoutMs);
 
+        // Python-Hauptserver wird ueber Caddys Reverse-Proxy geprueft, nicht
+        // direkt gegen den Python-Port (so wie die App ihn im Betrieb auch anspricht).
         var py = await CheckHttpAsync(
             "python.exe",
-            $"http://127.0.0.1:{pythonPort}/ping",
-            expectOkText: false,
-            timeoutMs: _config.PythonTimeoutMs);
+            $"http://127.0.0.1:{caddyPort}/pyapi/ping",
+            HealthExpectation.JsonOkTrue,
+            timeoutMs: _config.PythonTimeoutMs,
+            unreachableMessage: "Python-API ist nach dem Start nicht erreichbar: /pyapi/ping.");
 
-        return new StatusSnapshot(caddy, php, bridge, py);
+        // Python-Rescue-/Watchdog-Server wird direkt angesprochen (unabhaengig von Caddy),
+        // genau wie es seinen Zweck als unabhaengiger Begleitprozess erfordert.
+        var watchdog = await CheckHttpAsync(
+            "python.exe",
+            $"http://127.0.0.1:{watchdogPort}/ping",
+            HealthExpectation.JsonOkTrue,
+            timeoutMs: _config.WatchdogTimeoutMs,
+            unreachableMessage: "Python-Rescue-Server ist nicht erreichbar: /ping.");
+
+        return new StatusSnapshot(caddy, bridge, py, watchdog);
     }
 
     private static bool IsProcessRunning(string exeName)
@@ -64,11 +71,22 @@ public sealed class StatusChecker
         return Process.GetProcessesByName(name).Any();
     }
 
+    private enum HealthExpectation
+    {
+        /// <summary>Antwort-Body enthaelt "OK" (z.B. Caddys statische _health.txt).</summary>
+        PlainOkText,
+        /// <summary>Antwort-Body ist JSON mit {"ok": true} (Python-Endpunkte).</summary>
+        JsonOkTrue,
+        /// <summary>Jeder 2xx-Status gilt als gesund.</summary>
+        AnySuccess,
+    }
+
     private static async Task<ServiceState> CheckHttpAsync(
         string processExe,
         string url,
-        bool expectOkText,
-        int timeoutMs)
+        HealthExpectation expectation,
+        int timeoutMs,
+        string? unreachableMessage = null)
     {
         var proc = IsProcessRunning(processExe);
 
@@ -87,94 +105,46 @@ public sealed class StatusChecker
             {
                 ok = false;
             }
-            else if (expectOkText)
-            {
-                ok = body.Contains("OK", StringComparison.OrdinalIgnoreCase);
-            }
             else
             {
-                // for json endpoints: any 2xx is good
-                ok = true;
+                ok = expectation switch
+                {
+                    HealthExpectation.PlainOkText => body.Contains("OK", StringComparison.OrdinalIgnoreCase),
+                    HealthExpectation.JsonOkTrue => IsJsonOkTrue(body),
+                    HealthExpectation.AnySuccess => true,
+                    _ => false,
+                };
             }
 
-            return new ServiceState(
-                proc,
-                ok,
-                ok ? null : $"{url} -> {(int)resp.StatusCode} {resp.ReasonPhrase} | {body}");
+            var details = ok
+                ? null
+                : unreachableMessage is null
+                    ? $"{url} -> {(int)resp.StatusCode} {resp.ReasonPhrase} | {body}"
+                    : $"{unreachableMessage} ({url} -> {(int)resp.StatusCode} {resp.ReasonPhrase} | {body})";
+
+            return new ServiceState(proc, ok, details);
         }
         catch (Exception ex)
         {
-            return new ServiceState(proc, false, $"{url} -> {ex.Message}");
+            var details = unreachableMessage is null
+                ? $"{url} -> {ex.Message}"
+                : $"{unreachableMessage} ({url} -> {ex.Message})";
+            return new ServiceState(proc, false, details);
         }
     }
 
-    private (int caddy, int php) ReadCaddyPhpPorts()
+    private static bool IsJsonOkTrue(string body)
     {
-        var path = Path.Combine(_baseDir, "launcher", "caddy_php_port.json");
-        if (!File.Exists(path))
-            return (8050, 8051);
-
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            var root = doc.RootElement;
-
-            var caddy = root.TryGetProperty("caddy_port", out var cp) && cp.TryGetInt32(out var c)
-                ? c
-                : 8050;
-
-            var php = root.TryGetProperty("php_port", out var pp) && pp.TryGetInt32(out var p)
-                ? p
-                : 8051;
-
-            return (caddy, php);
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("ok", out var ok) &&
+                   ok.ValueKind == JsonValueKind.True;
         }
         catch
         {
-            return (8050, 8051);
+            return false;
         }
-    }
-
-    private int ReadBridgePort()
-    {
-        var path = Path.Combine(_baseDir, "booth", "tools", "camerabridge", "APIServer", "ApiServer_settings.json");
-        if (!File.Exists(path))
-            return 8052;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            var root = doc.RootElement;
-
-            if (root.TryGetProperty("Port", out var p) && p.TryGetInt32(out var v))
-                return v;
-        }
-        catch
-        {
-        }
-
-        return 8052;
-    }
-
-    private int ReadPythonPort()
-    {
-        var path = Path.Combine(_baseDir, "booth", "tools", "python_portable", "server_config.json");
-        if (!File.Exists(path))
-            return 8053;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            var root = doc.RootElement;
-
-            if (root.TryGetProperty("Python_ServerPort", out var p) && p.TryGetInt32(out var v))
-                return v;
-        }
-        catch
-        {
-        }
-
-        return 8053;
     }
 
     private LauncherConfig ReadLauncherConfig()
@@ -191,7 +161,7 @@ public sealed class StatusChecker
             {
                 StatusIntervalMs = GetInt(data, "watchdog", "status_interval_ms", 5000),
                 CaddyTimeoutMs = GetInt(data, "timeouts", "caddy_ms", 1200),
-                PhpTimeoutMs = GetInt(data, "timeouts", "php_ms", 1200),
+                WatchdogTimeoutMs = GetInt(data, "timeouts", "watchdog_ms", 1200),
                 BridgeTimeoutMs = GetInt(data, "timeouts", "bridge_ms", 5000),
                 PythonTimeoutMs = GetInt(data, "timeouts", "python_ms", 2000)
             };
@@ -263,7 +233,7 @@ public sealed class StatusChecker
     {
         public int StatusIntervalMs { get; init; } = 5000;
         public int CaddyTimeoutMs { get; init; } = 1200;
-        public int PhpTimeoutMs { get; init; } = 1200;
+        public int WatchdogTimeoutMs { get; init; } = 1200;
         public int BridgeTimeoutMs { get; init; } = 5000;
         public int PythonTimeoutMs { get; init; } = 2000;
     }

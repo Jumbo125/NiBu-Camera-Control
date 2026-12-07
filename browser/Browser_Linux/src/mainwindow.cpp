@@ -5,6 +5,9 @@
 #include <QCloseEvent>
 #include <QFile>
 #include <QKeySequence>
+#include <QPrintDialog>
+#include <QPrinter>
+#include <QPrinterInfo>
 #include <QShortcut>
 #include <QVBoxLayout>
 #include <QWebChannel>
@@ -96,6 +99,7 @@ void MainWindow::installBridge()
         maximize: function () { bridge.maximize(); },
         restore: function () { bridge.restore(); },
         setKiosk: function (enabled) { bridge.setKiosk(!!enabled); },
+        printerProperties: function () { bridge.printerProperties(); },
         close: function () { bridge.close(); },
         exit: function () { bridge.exit(); }
       };
@@ -186,6 +190,19 @@ void MainWindow::setKioskMode(bool enabled)
         setWindowFlag(Qt::WindowStaysOnTopHint, false);
         showMaximized();
     }
+}
+
+void MainWindow::showPrinterProperties()
+{
+    QPrinter printer(QPrinterInfo::defaultPrinter(), QPrinter::HighResolution);
+    QPrintDialog dialog(&printer, this);
+    dialog.setWindowModality(Qt::WindowModal);
+    dialog.setOption(QAbstractPrintDialog::PrintSelection, false);
+    dialog.setOption(QAbstractPrintDialog::PrintPageRange, false);
+    dialog.exec();
+
+    raise();
+    activateWindow();
 }
 
 void MainWindow::requestClose()

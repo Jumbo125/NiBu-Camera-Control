@@ -130,7 +130,7 @@ Typische Aufgaben:
 - Dienste **starten**, **stoppen**, **neu starten**
 - **Open App** öffnet die Photobox-App / Weboberfläche
 - **Open Logs** öffnet den Log-Ordner
-- Status für **Caddy**, **PHP**, **Bridge API** und **Python** prüfen
+- Status für **Caddy**, **Bridge API**, **Python** und **Py-Rescue/Watchdog** prüfen
 - Firewall-, Task-, Watchdog- und Port-Verwaltung
 - Hilfen für Kiosk-Anpassungen und manuellen Autostart
 
@@ -182,6 +182,7 @@ Typische JavaScript-Funktionen:
 - `window.hostApp.restore()`
 - `window.hostApp.setKiosk(true)`
 - `window.hostApp.setKiosk(false)`
+- `window.hostApp.printerProperties()`
 - `window.hostApp.exit()`
 - `window.hostApp.close()`
 
@@ -211,7 +212,7 @@ Hinweise:
 
 - `url` kann auf eine Web-URL oder eine lokale HTML-Datei zeigen.
 - Zentrale Browser-Parameter wie `url`, `port` und `kiosk` können nicht nur über `init.json`, sondern auch direkt über Startparameter / Flags gesetzt werden.
-- Eine lokale `.php`-Datei wird nicht als PHP ausgeführt. Dafür ist eine Server-URL wie `http://127.0.0.1:8080/index.php` nötig.
+- PHP wird nicht mehr verwendet. Als Startziel wird eine lokale HTML-Datei oder eine über Caddy/Python erreichbare HTTP-/HTTPS-URL verwendet.
 - Das Beenden per Fenster-X oder per JavaScript ist ohne Passwort möglich.
 
 ### Extern_PC (Pi-Pico) – Sensor-/Münzinterface
@@ -329,9 +330,9 @@ Die Kommunikation zwischen Pico und PC läuft dagegen über ein einfaches, zeile
 Im Launcher-Umfeld sind typischerweise folgende Ports vorgesehen:
 
 - **Caddy:** `8050`
-- **PHP:** `8051`
 - **Bridge API:** `8052`
 - **Python:** `8053`
+- **Py-Rescue/Watchdog:** `8054`
 
 Ports sollten nur geändert werden, wenn es dafür einen klaren Grund gibt.
 
@@ -494,7 +495,7 @@ Typical tasks:
 - **start**, **stop** and **restart** services
 - **Open App** opens the Photobox app / web UI
 - **Open Logs** opens the log folder
-- check status for **Caddy**, **PHP**, **Bridge API** and **Python**
+- check status for **Caddy**, **Bridge API**, **Python** and **Py-Rescue/Watchdog**
 - firewall, task, watchdog and port management
 - helpers for kiosk tweaks and manual autostart
 
@@ -546,6 +547,7 @@ Typical JavaScript functions:
 - `window.hostApp.restore()`
 - `window.hostApp.setKiosk(true)`
 - `window.hostApp.setKiosk(false)`
+- `window.hostApp.printerProperties()`
 - `window.hostApp.exit()`
 - `window.hostApp.close()`
 
@@ -575,7 +577,7 @@ Notes:
 
 - `url` can point to a web URL or a local HTML file.
 - Core browser parameters such as `url`, `port` and `kiosk` can be provided not only through `init.json` but also directly through startup parameters / flags.
-- A local `.php` file is not executed as PHP. For PHP, use a server URL such as `http://127.0.0.1:8080/index.php`.
+- PHP is no longer used. Use a local HTML file or an HTTP/HTTPS URL served through Caddy/Python as the startup target.
 - Closing via window X or via JavaScript works without a password.
 
 ### Extern_PC (Pi-Pico) – sensor/coin interface
@@ -693,9 +695,9 @@ Communication between the Pico and the PC instead uses a simple, line-based **US
 Within the launcher environment, these ports are typically used:
 
 - **Caddy:** `8050`
-- **PHP:** `8051`
 - **Bridge API:** `8052`
 - **Python:** `8053`
+- **Py-Rescue/Watchdog:** `8054`
 
 Ports should only be changed when there is a clear reason.
 

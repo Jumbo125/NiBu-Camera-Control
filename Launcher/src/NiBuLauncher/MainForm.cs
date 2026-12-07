@@ -134,9 +134,9 @@ public sealed class MainForm : Form
 
         _statusGrid.Rows.Clear();
         _statusGrid.Rows.Add("Caddy", "?", "?");
-        _statusGrid.Rows.Add("PHP", "?", "?");
         _statusGrid.Rows.Add("Bridge API", "?", "?");
         _statusGrid.Rows.Add("Python", "?", "?");
+        _statusGrid.Rows.Add("Py-Rescue", "?", "?");
 
         Button Btn(out Button? field, Func<Task> onClick, int unlockAfterSeconds = 30)
         {
@@ -185,7 +185,7 @@ public sealed class MainForm : Form
             };
 
         var leftButtons = VerticalButtons();
-        leftButtons.Controls.Add(Btn(out _btnStart, () => RunScriptAsync("launcher\\start.bat", args: DebugArg, timeoutSeconds: 90), unlockAfterSeconds: 95));
+        leftButtons.Controls.Add(Btn(out _btnStart, () => StartBackendAsync(DebugArg), unlockAfterSeconds: 95));
         leftButtons.Controls.Add(Btn(out _btnStop, () => RunStopAsync(), unlockAfterSeconds: 30));
         leftButtons.Controls.Add(Btn(out _btnRestart, () => RunRestartAsync(), unlockAfterSeconds: 125));
 
@@ -253,7 +253,7 @@ public sealed class MainForm : Form
         _trayOpen.Click += (_, _) => ShowFromTray();
 
         _trayStart = new ToolStripMenuItem();
-        _trayStart.Click += async (_, _) => await RunScriptAsync("launcher\\start.bat", args: "/nopause", timeoutSeconds: 90);
+        _trayStart.Click += async (_, _) => await StartBackendAsync("/nopause");
 
         _trayRestart = new ToolStripMenuItem();
         _trayRestart.Click += async (_, _) => await RunRestartAsync();
@@ -469,6 +469,20 @@ public sealed class MainForm : Form
         await RunScriptAsync("launcher\\stop.bat", args: DebugArg);
     }
 
+    private async Task StartBackendAsync(string args)
+    {
+        var errors = PreflightChecker.CheckBeforeStart(AppContext.BaseDirectory);
+        if (errors.Count > 0)
+        {
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] START ABGEBROCHEN - Vorabprüfung fehlgeschlagen:");
+            foreach (var err in errors)
+                AppendLog($"[{DateTime.Now:HH:mm:ss}]   - {err}");
+            return;
+        }
+
+        await RunScriptAsync("launcher\\start.bat", args: args, timeoutSeconds: 90);
+    }
+
     private string WatchdogPauseFile => Path.Combine(AppContext.BaseDirectory, "launcher", "watchdog_pause.json");
 
     private async Task PauseWatchdogAsync(TimeSpan duration, string reason)
@@ -492,7 +506,7 @@ public sealed class MainForm : Form
     {
         await PauseWatchdogAsync(TimeSpan.FromMinutes(2), "GUI Restart");
         await RunScriptAsync("launcher\\stop.bat", args: DebugArg);
-        await RunScriptAsync("launcher\\start.bat", args: DebugArg, timeoutSeconds: 90);
+        await StartBackendAsync(DebugArg);
 
         void ReEnable()
         {
@@ -528,9 +542,9 @@ public sealed class MainForm : Form
         {
             var snapshot = await _status.GetSnapshotAsync();
             ApplyRow(0, snapshot.Caddy);
-            ApplyRow(1, snapshot.Php);
-            ApplyRow(2, snapshot.Bridge);
-            ApplyRow(3, snapshot.Python);
+            ApplyRow(1, snapshot.Bridge);
+            ApplyRow(2, snapshot.Python);
+            ApplyRow(3, snapshot.PyWatchdog);
 
             LogStatus(snapshot);
             _lastSnapshot = snapshot;
@@ -561,9 +575,9 @@ public sealed class MainForm : Form
     private void LogStatus(StatusSnapshot snapshot)
     {
         LogOne("Caddy", _lastSnapshot?.Caddy, snapshot.Caddy);
-        LogOne("PHP", _lastSnapshot?.Php, snapshot.Php);
         LogOne("Bridge API", _lastSnapshot?.Bridge, snapshot.Bridge);
         LogOne("Python", _lastSnapshot?.Python, snapshot.Python);
+        LogOne("Py-Rescue", _lastSnapshot?.PyWatchdog, snapshot.PyWatchdog);
     }
 
     private void LogOne(string name, ServiceState? prev, ServiceState cur)

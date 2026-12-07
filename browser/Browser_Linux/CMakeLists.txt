@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets WebEngineWidgets WebChannel)
+find_package(Qt6 REQUIRED COMPONENTS Widgets WebEngineWidgets WebChannel PrintSupport)
 
 qt_standard_project_setup()
 
@@ -21,10 +21,12 @@ qt_add_executable(fotobox-qtwebengine-host
     src/mainwindow.cpp
 )
 
+
 target_link_libraries(fotobox-qtwebengine-host PRIVATE
     Qt6::Widgets
     Qt6::WebEngineWidgets
     Qt6::WebChannel
+    Qt6::PrintSupport
 )
 
 if(UNIX AND NOT APPLE)
