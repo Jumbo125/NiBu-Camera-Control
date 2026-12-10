@@ -149,9 +149,9 @@ public class BridgePipeClient : IAsyncDisposable
             return null;
 
         name = name.Trim();
-        const string prefix = @"\\.\pipe\";
-        if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            name = name.Substring(prefix.Length);
+        const string legacyWindowsPrefix = @"\\.\pipe\";
+        if (name.StartsWith(legacyWindowsPrefix, StringComparison.OrdinalIgnoreCase))
+            name = name.Substring(legacyWindowsPrefix.Length);
 
         return string.IsNullOrWhiteSpace(name) ? null : name;
     }

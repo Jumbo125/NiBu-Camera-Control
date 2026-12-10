@@ -1,0 +1,72 @@
+# WorkerLinux — libgphoto2 CameraWorker für Linux
+
+Dieses Verzeichnis enthält (bzw. wird enthalten: siehe Status unten) einen
+zum Windows-`CameraWorker` (`Worker/Photobox.CameraBridge`) IPC-kompatiblen
+Kamera-Worker für Linux (`linux-x64` und `linux-arm64`, inkl. 64-Bit
+Raspberry Pi OS), auf Basis von `libgphoto2`/`gphoto2`.
+
+## Status
+
+Aktuell liegen hier die Planungs- und Spezifikationsdokumente
+([spec.md](spec.md), [plan.md](plan.md), [AGENTS.md](AGENTS.md)). Der
+C#-Projektcode (`Photobox.CameraBridge.Gphoto2/`) wird im nächsten Schritt
+nach diesem Plan implementiert, ohne den produktiven Windows-Worker
+anzufassen.
+
+## Warum ein eigenes Projekt
+
+Der bestehende Windows-Worker steuert Kameras über Canon EDSDK, das
+digiCamControl-Nikon-SDK und WIA — reiner Windows-Code (P/Invoke auf
+Windows-DLLs, COM, WMI, `cfgmgr32`, WinForms-Message-Pump für SDK-Callbacks).
+Das ist nicht nach Linux portierbar. Statt den bestehenden Build per
+Multi-Targeting umzubauen (Risiko für den produktiven Windows-Pfad), entsteht
+ein eigenständiges neues Projekt, das denselben IPC-Vertrag gegenüber dem
+bereits Linux-fähigen `APIServer` erfüllt — analog zum bereits bestehenden
+Muster `CameraBridgeCli` (eigenständiges Projekt statt Umbau eines
+bestehenden).
+
+## Abhängigkeiten (Zielsystem)
+
+- `gphoto2` + `libgphoto2` (Paketname je Distribution, z. B. `gphoto2` unter
+  Debian/Raspberry Pi OS).
+- udev-Regeln für den jeweiligen Kameratyp, damit der Dienstbenutzer ohne
+  root auf das USB-Gerät zugreifen kann (üblicherweise Mitgliedschaft in der
+  `plugdev`-Gruppe plus die von `libgphoto2` mitgelieferten udev-Regeln).
+- .NET 8 Runtime ist **nicht** nötig für den Betrieb — die Build-Skripte
+  erzeugen self-contained Single-File-Executables.
+
+## Build
+
+```bash
+./build_amd.sh   # linux-x64
+./build_arm.sh   # linux-arm64
+```
+
+Erzeugt `artifacts/linux-x64/CameraWorker` bzw.
+`artifacts/linux-arm64/CameraWorker`. `appsettings.json` bleibt bewusst
+extern neben der Executable (Deployment-spezifische Konfiguration, u. a.
+Pipe-Name und `defaultCaptureFolder`).
+
+## Konfiguration / Pipe-Kompatibilität
+
+Der Pipe-Name muss exakt mit `Bridge.PipeName` des `APIServer` übereinstimmen.
+Legacy-Notation `\\.\pipe\<name>` wird akzeptiert und intern normalisiert.
+Details zum vollständigen IPC-Vertrag: [spec.md](spec.md).
+
+## Bekannte Einschränkungen
+
+- Kein harter USB-Bus-Reset im Prozess (keine sichere, allgemeine
+  Linux-Entsprechung zum Windows-`TargetedUsbReset` ohne hartcodierte
+  Geräte-IDs) — Recovery darüber hinaus erfolgt über udev/systemd bzw. die
+  Betriebsumgebung.
+- Konkrete Kamera-Kompatibilität (insbesondere sehr neue Modelle) ist in
+  dieser Entwicklungsumgebung ohne Hardware/Linux-Laufzeit nicht
+  verifizierbar und muss vor Produktivbetrieb mit `gphoto2 --auto-detect`
+  und `gphoto2 --list-config` auf dem Zielgerät geprüft werden.
+- LiveView benötigt Kamera-/Treiber-Unterstützung für `gphoto2
+  --capture-movie`; ohne das liefert der Worker einen klaren Fehlercode statt
+  eines stillen Teilerfolgs.
+
+Siehe [spec.md](spec.md) für den vollständigen Kompatibilitätsvertrag und
+[plan.md](plan.md) für das detaillierte Referenzverhalten und die
+gphoto2-Befehlszuordnung.

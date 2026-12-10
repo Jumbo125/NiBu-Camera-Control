@@ -17,7 +17,7 @@ Photobox CameraBridge ApiServer per HTTP auf.
 
 ## Architektur in einem Satz
 
-`CameraBridgeCli.exe <command>` → ein HTTP-Request an den ApiServer (`/api/...`) → Antwort wird
+`CameraBridgeCli <command>` → ein HTTP-Request an den ApiServer (`/api/...`) → Antwort wird
 1:1 (bzw. leicht formatiert) auf stdout ausgegeben, Fehler auf stderr mit passendem Exit Code.
 
 ## Projektprinzipien
@@ -36,7 +36,8 @@ Photobox CameraBridge ApiServer per HTTP auf.
 
 ```powershell
 dotnet build
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+./build_arm.sh # linux-arm64
+./build_amd.sh # linux-x64
 ```
 
 Vor jedem Commit: `dotnet build` muss ohne Warnings/Errors durchlaufen.

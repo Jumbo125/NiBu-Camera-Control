@@ -51,7 +51,9 @@ internal static class CaptureCommand
 
         // overwrite automatisch true, sobald --filename eine bestehende Datei referenziert
         // (siehe spec.md, Abschnitt 3 "capture"); --overwrite erzwingt es zusätzlich explizit.
-        var overwrite = overwriteFlag || File.Exists(filename);
+        // Der Dateipfad im file-Modus gehört zum ApiServer und kann entfernt sein.
+        // Nur der JPEG-Ausgabepfad gehört zum CLI und lässt sich lokal prüfen.
+        var overwrite = overwriteFlag || (mode == "jpeg" && File.Exists(filename));
 
         var body = new Dictionary<string, object?>
         {

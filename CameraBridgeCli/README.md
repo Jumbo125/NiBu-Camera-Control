@@ -9,34 +9,44 @@ Gedacht für Skripte, Automatisierung und Tests, ohne selbst Browser/Postman/cur
 
 ## Voraussetzungen
 
-- .NET 8 Runtime (Ziel: `net8.0`, konsolenbasiert, plattformunabhängig lauffähig; Build als
-  `win-x64` Single-File-Exe für den Zielrechner)
+- .NET 8 SDK nur zum Bauen. Die Publish-Skripte erzeugen eigenständige Linux-Binaries; auf dem
+  Zielsystem ist keine .NET-Runtime nötig.
 - Ein laufender CameraBridge ApiServer, erreichbar per HTTP (Standard: `http://127.0.0.1:8052`)
 
 ## Build
 
-```powershell
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+```bash
+chmod +x build_arm.sh build_amd.sh
+./build_arm.sh # Raspberry Pi mit 64-Bit-OS (linux-arm64)
+./build_amd.sh # Ubuntu-PC/Server mit AMD64 bzw. Intel 64 Bit (linux-x64)
 ```
 
-Ergebnis: `CameraBridgeCli.exe`
+Die Ergebnisse liegen in `artifacts/linux-arm64/` bzw. `artifacts/linux-x64/` und heißen
+jeweils `CameraBridgeCli`.
+
+Die Skripte laufen direkt unter Linux und auch unter WSL (Ubuntu). Cross-Publishing von einem
+AMD64-WSL-System für ARM64 funktioniert; ein Raspberry Pi ist zum Erstellen der Datei nicht
+erforderlich. Beim ersten Publish benötigt WSL Internetzugriff, damit das .NET-SDK das passende
+Linux-Runtime-Pack laden kann.
+
+> `build_arm.sh` zielt auf 64-Bit-Raspberry-Pi-OS (`linux-arm64`). Ein altes 32-Bit-System
+> benötigt stattdessen einen Publish für `linux-arm`.
 
 ## Verwendung
 
 ```text
-CameraBridgeCli.exe capture --filename "C:\photos\test.jpg"
-CameraBridgeCli.exe liveview start
-CameraBridgeCli.exe liveview stop
-CameraBridgeCli.exe status
-CameraBridgeCli.exe cameras
-CameraBridgeCli.exe settings --iso 400
-CameraBridgeCli.exe restart
-CameraBridgeCli.exe worker_status
-CameraBridgeCli.exe worker_start
-CameraBridgeCli.exe worker_restart
-CameraBridgeCli.exe worker_show_devices
-CameraBridgeCli.exe worker_select_device_serial "ABC123"
-CameraBridgeCli.exe worker_select_device_id 0
+./CameraBridgeCli capture --filename "/photos/test.jpg"
+./CameraBridgeCli liveview start
+./CameraBridgeCli liveview stop
+./CameraBridgeCli status
+./CameraBridgeCli cameras
+./CameraBridgeCli settings --iso 400
+./CameraBridgeCli restart
+./CameraBridgeCli worker_status
+./CameraBridgeCli worker_restart
+./CameraBridgeCli worker_show_devices
+./CameraBridgeCli worker_select_device_serial "ABC123"
+./CameraBridgeCli worker_select_device_id 0
 ```
 
 Jeder Befehl entspricht einem einzelnen HTTP-Call an den ApiServer und gibt dessen Antwort als
@@ -60,9 +70,16 @@ bleibt die verlässliche Unterscheidung zwischen Erfolg (`0`) und Fehler.
 
 Beispiel:
 
-```powershell
-CameraBridgeCli.exe --url http://127.0.0.1:8052 --api-key secret123 status
+```bash
+./CameraBridgeCli --url http://camera-server:8052 --api-key secret123 status
 ```
+
+Bei `capture --mode file` bezeichnet `--filename` einen Pfad auf dem Rechner, auf dem der
+ApiServer läuft. Steht der ApiServer auf Windows und das CLI auf Linux oder Raspberry Pi, muss
+also weiterhin ein Windows-Pfad wie `C:\\photos\\test.jpg` übergeben werden. Das CLI kann den
+Dateiexistenzstatus dieses entfernten Pfads nicht prüfen; zum Überschreiben deshalb explizit
+`--overwrite` verwenden. Bei `capture --mode jpeg` ist `--filename` dagegen der lokale
+Ausgabepfad des Linux-Clients.
 
 ## Exit Codes
 

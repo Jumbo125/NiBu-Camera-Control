@@ -9,14 +9,12 @@
 // - WebApplication erstellen und konfigurieren
 // - Logging, Services und Swagger einrichten
 // - Middleware und Utility-Endpunkte registrieren
-// - Tray-Funktionen sowie Start/Stop/Restart bereitstellen
+// - Start/Stop/Restart bereitstellen
 using System;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Http;
@@ -33,39 +31,12 @@ public static partial class Program
 {
     internal const string CorsPolicyName = "BridgeCors";
 
-    private static void SetupTray()
-    {
-        Icon icon;
-        try
-        {
-            icon =
-                Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
-        }
-        catch
-        {
-            icon = SystemIcons.Application;
-        }
-
-        _tray = new NotifyIcon
-        {
-            Icon = icon,
-            Text = "CameraBridge API-Server",
-            Visible = true,
-        };
-
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Restart ApiServer", null, async (_, _) => await RestartSelfProcessAsync());
-        menu.Items.Add("Restart Worker", null, async (_, _) => await RestartWorkerFromTrayAsync());
-        menu.Items.Add("Exit", null, async (_, _) => await ExitProcessAsync("tray_exit", 0));
-        _tray.ContextMenuStrip = menu;
-    }
-
-    private static async Task StartServerAsync()
+    private static async Task<bool> StartServerAsync()
     {
         lock (Gate)
         {
             if (_app != null)
-                return;
+                return true;
         }
 
         try
@@ -76,16 +47,6 @@ public static partial class Program
             lock (Gate)
                 _app = app;
 
-            try
-            {
-                _tray?.ShowBalloonTip(
-                    1000,
-                    "CameraBridge API-Server",
-                    "Server started.",
-                    ToolTipIcon.Info
-                );
-            }
-            catch { }
             try
             {
                 Console.WriteLine("[ApiServer] Started.");
@@ -105,17 +66,11 @@ public static partial class Program
                 Log.Information("ApiServer started.");
             }
             catch { }
+            return true;
         }
         catch (Exception ex)
         {
-            try
-            {
-                if (_uiMode)
-                    MessageBox.Show(ex.ToString(), "ApiServer start failed");
-                else
-                    Console.Error.WriteLine(ex.ToString());
-            }
-            catch { }
+            try { Console.Error.WriteLine(ex); } catch { }
 
             try
             {
@@ -124,6 +79,7 @@ public static partial class Program
             catch { }
             lock (Gate)
                 _app = null;
+            return false;
         }
     }
 
@@ -173,13 +129,6 @@ public static partial class Program
 
         try
         {
-            if (_tray != null)
-                _tray.Text = "CameraBridge API-Server (restarting...)";
-        }
-        catch { }
-
-        try
-        {
             await StopServerAsync();
         }
         catch { }
@@ -189,7 +138,9 @@ public static partial class Program
         }
         catch { }
 
-        var exe = Environment.ProcessPath ?? Application.ExecutablePath;
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe))
+            throw new InvalidOperationException("The current executable path is unavailable.");
         var psi = new ProcessStartInfo
         {
             FileName = exe,
@@ -205,75 +156,17 @@ public static partial class Program
         }
         catch (Exception ex)
         {
-            try
-            {
-                if (_uiMode)
-                    MessageBox.Show(ex.ToString(), "Restart failed");
-                else
-                    Console.Error.WriteLine(ex.ToString());
-            }
-            catch { }
+            try { Console.Error.WriteLine(ex); } catch { }
 
             try
             {
                 Log.Error(ex, "ApiServer restart failed.");
             }
             catch { }
-            try
-            {
-                if (_tray != null)
-                    _tray.Text = "CameraBridge API-Server";
-            }
-            catch { }
             return;
         }
 
         await ExitProcessAsync("self_restart", 0);
-    }
-
-    private static async Task RestartWorkerFromTrayAsync()
-    {
-        try
-        {
-            WebApplication? app;
-            lock (Gate)
-                app = _app;
-            if (app == null)
-                return;
-
-            var pm      = app.Services.GetRequiredService<WorkerProcessManager>();
-            var monitor = app.Services.GetRequiredService<WorkerHealthMonitor>();
-            var res = await pm.EnsureStartedAsync("tray_restart", CancellationToken.None);
-            if (res.ok) monitor.NotifyWorkerStarted();
-
-            try
-            {
-                _tray?.ShowBalloonTip(
-                    1200,
-                    "Worker restart",
-                    res.ok ? "Worker start triggered." : $"Failed: {res.error}",
-                    res.ok ? ToolTipIcon.Info : ToolTipIcon.Error
-                );
-            }
-            catch { }
-        }
-        catch (Exception ex)
-        {
-            try
-            {
-                if (_uiMode)
-                    MessageBox.Show(ex.ToString(), "Worker restart failed");
-                else
-                    Console.Error.WriteLine(ex.ToString());
-            }
-            catch { }
-
-            try
-            {
-                Log.Error(ex, "Worker restart from tray failed.");
-            }
-            catch { }
-        }
     }
 
     private static WebApplication BuildApp(string[] args)

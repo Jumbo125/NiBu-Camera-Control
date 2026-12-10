@@ -59,3 +59,7 @@ Worker/PortableDeviceLib/
 
 # Prüfsummen der ZIP-Dateien ignorieren
 *.zip.sha256
+
+
+Worker/Convert_toLinux_Worker.md
+APIServer/Convert_toLinux_APIServer.md

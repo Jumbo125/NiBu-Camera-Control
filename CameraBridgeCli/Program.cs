@@ -96,7 +96,7 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("""
-            CameraBridgeCli.exe [--url <url>] [--api-key <key>] <befehl> [optionen]
+            CameraBridgeCli [--url <url>] [--api-key <key>] <befehl> [optionen]
 
             Befehle:
               capture --filename <path> [--overwrite] [--mode file|jpeg] [--iso <v>]

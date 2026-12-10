@@ -31,7 +31,7 @@ public sealed class BridgeIpcServer : IDisposable
     public BridgeIpcServer(IBridgeWorker worker, string? pipeName = null, Action<string>? log = null)
     {
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
-        _pipeName = string.IsNullOrWhiteSpace(pipeName) ? PipeNames.CommandPipe : pipeName;
+        _pipeName = NormalizePipeName(pipeName) ?? PipeNames.CommandPipe;
         _log = log;
     }
 
@@ -58,7 +58,7 @@ public sealed class BridgeIpcServer : IDisposable
             using var server = new NamedPipeServerStream(
                 _pipeName,
                 PipeDirection.InOut,
-                NamedPipeServerStream.MaxAllowedServerInstances,
+                1,
                 PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous);
 
@@ -238,6 +238,12 @@ public sealed class BridgeIpcServer : IDisposable
                     return Ok(id, payload);
                 }
 
+                case Commands.CameraRecoveryReset:
+                {
+                    var result = await _worker.ResetCameraRecoveryAsync(ct).ConfigureAwait(false);
+                    return Ok(id, result);
+                }
+
                 default:
                     return new PipeResponse { Id = id, Ok = false, ErrorCode = ErrorCodes.NotFound, ErrorMessage = "unknown cmd: " + req.Cmd };
             }
@@ -305,5 +311,18 @@ public sealed class BridgeIpcServer : IDisposable
             total += n;
         }
         return total;
+    }
+
+    private static string? NormalizePipeName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
+
+        name = name.Trim();
+        const string legacyWindowsPrefix = @"\\.\pipe\";
+        if (name.StartsWith(legacyWindowsPrefix, StringComparison.OrdinalIgnoreCase))
+            name = name.Substring(legacyWindowsPrefix.Length);
+
+        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 }

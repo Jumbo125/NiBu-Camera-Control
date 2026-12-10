@@ -7,7 +7,7 @@ referenziert, siehe [AGENTS.md](AGENTS.md)).
 ## 1. Architektur
 
 ```
-CameraBridgeCli.exe  --HTTP-->  Photobox.Bridge.ApiServer  --Named Pipe-->  Worker  -->  Kamera
+CameraBridgeCli      --HTTP-->  Photobox.Bridge.ApiServer  --Named Pipe-->  Worker  -->  Kamera
                       (Standard: http://127.0.0.1:8052)
 ```
 
@@ -46,9 +46,11 @@ sind davon unabhängig immer öffentlich (`BridgeApiEndpointMappings.IsPublic`).
   }
   ```
 
-- `--filename` wird auf das Feld `path` gemappt (vollständiger Zielpfad). `overwrite` wird
-  automatisch auf `true` gesetzt, sobald `--filename` eine bestehende Datei referenziert, bzw.
-  explizit über `--overwrite` steuerbar.
+- `--filename` wird auf das Feld `path` gemappt (vollständiger Zielpfad). Bei `mode=file`
+  gehört der Pfad zum ApiServer-Rechner. Ein CLI auf einem anderen System kann dessen
+  Dateistatus nicht prüfen; zum Überschreiben ist deshalb explizit `--overwrite` anzugeben.
+  Bei `mode=jpeg` ist `--filename` ein lokaler Ausgabe-Pfad des CLI. Existiert diese Datei
+  bereits, setzt das CLI `overwrite` automatisch auf `true`.
 - Antwort (`mode=file`): `CaptureFileResultDto` → `{ "ok": true, "file": "C:\\photos\\test.jpg" }`
 - Antwort (`mode=jpeg`): rohe `image/jpeg`-Bytes (kein JSON) — für die CLI nur relevant, falls
   `--mode jpeg` zusammen mit `--filename` als Ausgabe-Pfad zum lokalen Abspeichern genutzt wird.

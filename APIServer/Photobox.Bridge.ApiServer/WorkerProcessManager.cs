@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Andreas Rottmann
 //
-// Datei: WorkerProcessManager.cs
-// Zweck: Startet den Worker-Prozess kontrolliert und mit Cooldown-Schutz.
-// Projekt: Photobox CameraBridge ApiServer
-//
-// Aufgaben:
-// - Worker-Exe validieren
-// - Startversuche serialisieren
-// - Cooldown zwischen Startversuchen einhalten
-// - manuelle und automatische Starts unterstützen
+// Starts the locally deployed camera worker with a portable executable path.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -20,12 +12,10 @@ using Serilog;
 
 namespace Photobox.Bridge.ApiServer;
 
-
 public sealed class WorkerProcessManager
 {
     private readonly WorkerSettings _w;
     private readonly Serilog.ILogger _log = Log.ForContext<WorkerProcessManager>();
-
     private readonly SemaphoreSlim _startGate = new(1, 1);
     private DateTime _lastStartAttemptUtc = DateTime.MinValue;
 
@@ -33,7 +23,6 @@ public sealed class WorkerProcessManager
 
     public async Task<(bool ok, string? error)> EnsureStartedAsync(string reason, CancellationToken ct)
     {
-        // Cooldown (ohne Lock: “best effort”)
         var now = DateTime.UtcNow;
         if ((now - _lastStartAttemptUtc).TotalMilliseconds < _w.StartCooldownMs)
             return (false, "cooldown");
@@ -47,18 +36,17 @@ public sealed class WorkerProcessManager
 
             _lastStartAttemptUtc = now;
 
-            if (string.IsNullOrWhiteSpace(_w.ExePath))
+            if (!TryResolveLocalExecutablePath(_w.ExePath, out var executablePath, out var pathError))
             {
-                _log.Error("Worker start skipped: ExePath missing. Reason={Reason}", reason);
-                try { Console.WriteLine($"[Worker] start skipped: ExePath missing. Reason={reason}"); } catch { }
-                return (false, "worker_exe_path_missing");
+                _log.Error("Worker start skipped: {Error}. Reason={Reason}", pathError, reason);
+                try { Console.WriteLine($"[Worker] start skipped: {pathError}. Reason={reason}"); } catch { }
+                return (false, pathError);
             }
 
-            var exe = _w.ExePath!;
-            if (!File.Exists(exe))
+            if (!File.Exists(executablePath))
             {
-                _log.Error("Worker start skipped: ExePath not found: {Exe}. Reason={Reason}", exe, reason);
-                try { Console.WriteLine($"[Worker] start skipped: ExePath not found: {exe}. Reason={reason}"); } catch { }
+                _log.Error("Worker start skipped: executable not found: {Exe}. Reason={Reason}", executablePath, reason);
+                try { Console.WriteLine($"[Worker] start skipped: executable not found: {executablePath}. Reason={reason}"); } catch { }
                 return (false, "worker_exe_not_found");
             }
 
@@ -66,16 +54,18 @@ public sealed class WorkerProcessManager
             {
                 var psi = new ProcessStartInfo
                 {
-                    FileName = exe,
+                    FileName = executablePath,
                     Arguments = _w.Args ?? "",
                     UseShellExecute = false,
-                    WorkingDirectory = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory
+                    WorkingDirectory = Path.GetDirectoryName(executablePath) ?? AppContext.BaseDirectory,
                 };
 
-                _log.Information("Starting worker (single-instance should replace old). Reason={Reason} Exe={Exe} Args={Args}",
-                    reason, exe, _w.Args ?? "");
-
-                try { Console.WriteLine($"[Worker] Starting. Reason={reason} Exe={exe} Args={_w.Args ?? ""}"); } catch { }
+                _log.Information(
+                    "Starting local worker. Reason={Reason} Exe={Exe} Args={Args}",
+                    reason,
+                    executablePath,
+                    _w.Args ?? "");
+                try { Console.WriteLine($"[Worker] Starting. Reason={reason} Exe={executablePath} Args={_w.Args ?? ""}"); } catch { }
 
                 Process.Start(psi);
                 return (true, null);
@@ -93,10 +83,46 @@ public sealed class WorkerProcessManager
         }
     }
 
-    // Für API/Tray bequem:
-    public (bool ok, string? error) Restart()
+    public (bool ok, string? error) Restart() =>
+        EnsureStartedAsync("manual_restart", CancellationToken.None).GetAwaiter().GetResult();
+
+    private static bool TryResolveLocalExecutablePath(
+        string? configuredPath,
+        out string executablePath,
+        out string error)
     {
-        // sync wrapper (falls du lieber async willst: Endpoint async machen)
-        return EnsureStartedAsync("manual_restart", CancellationToken.None).GetAwaiter().GetResult();
+        executablePath = "";
+        error = "";
+
+        if (string.IsNullOrWhiteSpace(configuredPath))
+        {
+            error = "worker_exe_path_missing";
+            return false;
+        }
+
+        var candidate = configuredPath.Trim();
+        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+        {
+            if (!uri.IsFile
+                || (!string.IsNullOrWhiteSpace(uri.Host)
+                    && !uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)))
+            {
+                error = "worker_exe_must_be_local";
+                return false;
+            }
+
+            candidate = uri.LocalPath;
+        }
+
+        try
+        {
+            executablePath = Path.GetFullPath(candidate, AppContext.BaseDirectory);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            error = "worker_exe_path_invalid";
+            return false;
+        }
     }
 }

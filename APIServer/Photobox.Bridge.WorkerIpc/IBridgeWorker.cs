@@ -17,7 +17,7 @@ using Photobox.Bridge.Shared;
 namespace Photobox.Bridge.WorkerIpc;
 
 /// <summary>
-/// Implement this in your net48 CameraWorker (wrap your existing CameraHost, FrameHub, Watchdog...).
+/// Implement this in a net48 or net8.0 CameraWorker (wrap your CameraHost, FrameHub, Watchdog...).
 /// The IPC server will expose these methods via Named Pipes.
 /// </summary>
 public interface IBridgeWorker

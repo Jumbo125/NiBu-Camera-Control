@@ -15,11 +15,11 @@
     "LogFile": "ApiServer_log.txt"
   },
   "Worker": {
-  "ExePath": "C:\\Photobox\\CameraWorker.exe",
-  "Args": "",
-  "AutoStartOnBoot": true,
-  "AutoStartWhenUnreachable": true,
-  "StartCooldownMs": 8000,
-  "FailThreshold": 3
-}
+    "ExePath": "",
+    "Args": "",
+    "AutoStartOnBoot": false,
+    "AutoStartWhenUnreachable": false,
+    "StartCooldownMs": 8000,
+    "FailThreshold": 3
+  }
 }

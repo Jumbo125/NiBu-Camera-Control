@@ -1,1 +1,1 @@
-dotnet publish Photobox.Bridge.ApiServer.csproj -c Release -r win-x64 --self-contained true
+Use ../build_amd.sh for linux-x64 or ../build_arm.sh for linux-arm64.
