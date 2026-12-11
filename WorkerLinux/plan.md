@@ -319,6 +319,37 @@ Windows-Pendant).
   verifizierbar — explizit als "vor Ort mit `gphoto2 --auto-detect`/
   `--list-config` zu prüfen" dokumentieren statt stillschweigend
   Funktionstüchtigkeit anzunehmen.
+- **Nikon D3300** (eigener Treiber `Worker/CameraControl.Devices/Nikon/NikonD3300.cs`
+  im Windows-Worker vorhanden, produktiv im Einsatz) ist in libgphoto2 als
+  etabliertes, seit Jahren unterstütztes Consumer-DSLR-Modell gelistet;
+  Capture und Standard-Settings (ISO/Verschlusszeit/Blende/WB) sind laut
+  offizieller libgphoto2-Kameraliste zu erwarten, LiveView über
+  `--capture-movie`/`--capture-preview` bei Nikon-DSLRs dieser Klasse
+  typischerweise nur eingeschränkt bzw. je nach `libgphoto2`-Version
+  unterschiedlich gut unterstützt — vor Ort mit `gphoto2 --auto-detect` /
+  `--list-config` / `--capture-movie` am Zielgerät zu verifizieren. Diese
+  Prüfung ist **nicht essenziell** für den Projektumfang: Vorrang hat die
+  generische, herstellerunabhängige Breitenkompatibilität (siehe unten),
+  die D3300 automatisch mitabdeckt, ohne modellspezifischen Sonderfall im
+  Code.
+- **Breitenkompatibilität (Vorrang gegenüber Einzelmodell-Prüfung):** Die
+  Kamera-Schicht ist generisch gegen die libgphoto2-Konfigurationsabstraktion
+  zu implementieren (keine Hartkodierung auf ein Modell/einen Hersteller).
+  Laut offizieller libgphoto2-Support-Liste (http://www.gphoto.org/proj/libgphoto2/support.php)
+  gilt grob: Canon EOS (PTP-basiert) — sehr breite Unterstützung inkl.
+  Capture und Preview/LiveView bei den meisten EOS-Modellen; Nikon DSLR/Z —
+  breite Capture-Unterstützung, LiveView modellabhängig; Sony Alpha/ILCE —
+  PTP-basiert unterstützt, LiveView-Umfang je Modell/Firmware
+  unterschiedlich; Fujifilm X-Serie — seit mehreren libgphoto2-Versionen
+  zunehmend gut unterstützt (Capture, teils LiveView); Olympus/OM System —
+  ältere PEN/OM-D-Modelle gut unterstützt, neuere OM-System-Modelle ggf.
+  lückenhaft; Panasonic Lumix — PTP-Grundunterstützung, LiveView stark
+  modellabhängig; Pentax — PTP-basierte Modelle grundsätzlich unterstützt,
+  Funktionsumfang geringer als Canon/Nikon. Diese Einschätzungen sind ohne
+  Testgeräte nicht abschließend verifizierbar und müssen je Zielmodell vor
+  Produktivbetrieb mit `gphoto2 --auto-detect`/`--list-config` auf dem
+  Zielgerät geprüft werden; README.md/spec.md dokumentieren das als
+  generelle Vorgabe statt einer Modell-für-Modell-Garantie.
 - `--capture-movie` wird nicht von jeder Kamera unterstützt — Fallback auf
   `--capture-preview`-Polling dokumentieren; falls beides fehlschlägt: klarer
   Fehlercode statt stillem Teilerfolg (Spec-Vorgabe).

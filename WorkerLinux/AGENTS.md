@@ -5,23 +5,35 @@ Anweisungen für KI-Agenten (Claude Code etc.), die in diesem Repository arbeite
 ## Scope — wichtigste Regel
 
 Dieses Verzeichnis (`WorkerLinux/`) ist der **einzige** Ort für den
-libgphoto2-basierten Linux-CameraWorker.
+libgphoto2-basierten Linux-CameraWorker. **Gearbeitet wird ausschließlich in
+`WorkerLinux/`.**
 
-- **Niemals, auch nicht additiv**, Dateien unter `Worker/Photobox.CameraBridge`,
+- **`Worker/` wird NIEMALS verändert — keine Ausnahme, auch nicht additiv,
+  auch nicht bei scheinbar unkritischen Dateien (Doku, Configs, Whitespace).**
+  Der gesamte Ordner `Worker/` ist der produktive Windows-Worker und läuft in
+  Produktion; er wird **ausschließlich lesend** referenziert, um das IPC-/
+  Fachverhalten korrekt nachzubilden. Das gilt für alle Unterprojekte ohne
+  Einschränkung, u. a. `Worker/Photobox.CameraBridge`,
   `Worker/CameraControl.Devices`, `Worker/Canon.Eos.Framework`,
-  `Worker/PortableDeviceLib` oder `Worker/Photobox.Bridge.WorkerIpc`
-  verändern. Diese Projekte sind der produktive Windows-Worker und nur
-  Referenz (lesend), um das IPC-/Fachverhalten korrekt nachzubilden.
-  `APIServer` und Worker laufen immer paarweise auf demselben Betriebssystem
-  — es gibt daher keinen Grund, die bestehende `net48`-IPC-Bibliothek um ein
-  `net8.0`-Target zu erweitern; `WorkerLinux` pflegt stattdessen eine eigene,
-  net8.0-native Kopie von `BridgeIpcServer`/`IBridgeWorker`/`IpcJson`.
+  `Worker/PortableDeviceLib`, `Worker/Photobox.Bridge.WorkerIpc` und
+  `Worker/Photobox.Bridge.Shared`. `APIServer` und Worker laufen immer
+  paarweise auf demselben Betriebssystem — es gibt daher keinen Grund, die
+  bestehende `net48`-IPC-Bibliothek um ein `net8.0`-Target zu erweitern;
+  `WorkerLinux` pflegt stattdessen eine eigene, net8.0-native Kopie von
+  `BridgeIpcServer`/`IBridgeWorker`/`IpcJson`.
 - Einzige erlaubte Abhängigkeit auf Bestandscode: `Worker/Photobox.Bridge.Shared`
   wird unverändert per `ProjectReference` eingebunden (DTOs/Commands/
   ErrorCodes müssen wortwörtlich identisch bleiben — ein Verweis auf die
-  Originalquelle ist dafür zuverlässiger als eine Kopie).
+  Originalquelle ist dafür zuverlässiger als eine Kopie). Auch das ist
+  ausschließlich eine **Referenz**, kein Schreibzugriff.
 - Keine Kamera-SDK-Logik (Canon EDSDK, Nikon-SDK, WIA) hier neu einbinden —
   dieses Projekt verwendet ausschließlich `gphoto2`/`libgphoto2`.
+- **Bei offenen Fachfragen** (z. B. "wie verhält sich X im Detail?", "welcher
+  Wert ist der Default?"): Antwort ausschließlich durch **Lesen** des
+  bestehenden Windows-Codes unter `Worker/` ermitteln (wie macht es die
+  Windows-Software?) — niemals durch Ändern oder Ergänzen von `Worker/`.
+  Das Ergebnis fließt in `WorkerLinux/plan.md`/`spec.md` ein, nicht in
+  `Worker/` selbst.
 - Die verbindliche Quelle für den IPC-Vertrag ist [spec.md](spec.md) und der
   Code in `Worker/Photobox.Bridge.Shared`/`Worker/Photobox.Bridge.WorkerIpc`
   (nur lesend referenzieren). Bei Unklarheiten zuerst dort nachsehen, dann

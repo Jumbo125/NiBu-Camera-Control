@@ -77,7 +77,16 @@ Executable.
   verfügbar). Vor Produktivbetrieb mit der tatsächlichen Canon-/Nikon-Kamera
   `gphoto2 --auto-detect` und `gphoto2 --list-config` auf dem Zielgerät
   prüfen — insbesondere für sehr neue Modelle (z. B. Nikon Z8) kann die
-  `libgphoto2`-Unterstützung lückenhaft sein.
+  `libgphoto2`-Unterstützung lückenhaft sein. Produktiv im Einsatz ist u. a.
+  die **Nikon D3300** (eigener Treiber im Windows-Worker,
+  `Worker/CameraControl.Devices/Nikon/NikonD3300.cs`) — laut libgphoto2-
+  Kameraliste als etabliertes Modell gelistet, LiveView-Umfang vor Ort zu
+  prüfen; diese Einzelmodell-Prüfung ist aber nachrangig gegenüber der
+  generischen Breitenkompatibilität (siehe [plan.md](plan.md), Abschnitt 5),
+  die alle von libgphoto2 unterstützten Hersteller (u. a. Canon, Nikon, Sony,
+  Fujifilm, Olympus/OM System, Panasonic, Pentax) gleichermaßen über die
+  config-generische Implementierung abdecken soll, statt auf ein Modell
+  zugeschnitten zu sein.
 - Der `camera-map.json`-Mechanismus des Windows-Worker (Modell→Treiber-
   Override) hat unter `gphoto2` keine Entsprechung, da libgphoto2 Kameras
   selbst über eigene Camlibs erkennt.
