@@ -25,6 +25,30 @@ cmake --build build -j"$(nproc)"
 ./build/fotobox-qtwebengine-host
 ```
 
+## Build both architectures from AMD64 Debian
+
+```bash
+./build_amd.sh
+./build_arm.sh
+```
+
+- `build_amd.sh` uses the host's compiler and Qt development packages listed above.
+- `build_arm.sh` cross-compiles with the AArch64 compiler and Debian Multi-Arch Qt packages. On an ARM64 host it builds directly with the host's packages.
+
+For a fresh AMD64 Debian host, install the cross-build dependencies:
+
+```bash
+sudo dpkg --add-architecture arm64
+sudo apt update
+sudo apt install g++-aarch64-linux-gnu pkg-config \
+  qt6-base-dev-tools:amd64 qt6-base-dev:arm64 \
+  qt6-webchannel-dev:arm64 qt6-webengine-dev:arm64
+```
+
+The cross-build uses the Qt build tools for AMD64 and links against ARM64 libraries. Use a Debian release compatible with the target device.
+
+The executable, configuration and assets are installed in `artifacts/linux-amd64` and `artifacts/linux-arm64`. Each executable uses the Qt runtime libraries of its target system.
+
 ## Build inside WSL / Debian on Windows
 
 WSL lets you run Linux tools directly on Windows, and WSL 2 supports Linux GUI applications through WSLg. Linux GUI apps are only supported with WSL 2, not WSL 1. So yes, you can compile this from your Debian console on Windows and also run the GUI app there if your distro is using WSL 2 with GUI support enabled.
@@ -72,11 +96,15 @@ window.hostApp.maximize();
 window.hostApp.restore();
 window.hostApp.setKiosk(true);
 window.hostApp.setKiosk(false);
+window.hostApp.toggleKioskMode();
+window.hostApp.printerProperties();
 window.hostApp.close();
 window.hostApp.exit();
 ```
 
 `maximize()` enters kiosk mode to match your last Windows version. `restore()` leaves kiosk mode and returns to a maximized normal window.
+
+Commands called before Qt WebChannel connects are queued and executed when it is ready. Linux opens the Qt print dialog with the default printer selected. Its properties button opens the settings available for that printer.
 
 ## Notes
 

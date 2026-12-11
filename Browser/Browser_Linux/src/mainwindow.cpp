@@ -5,6 +5,7 @@
 #include <QCloseEvent>
 #include <QFile>
 #include <QKeySequence>
+#include <QMessageBox>
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QPrinterInfo>
@@ -25,8 +26,8 @@ MainWindow::MainWindow(const AppConfig &config, const QString &configPath, QWidg
     , m_configPath(configPath)
 {
     initializeUi();
-    initializeWebView();
     installBridge();
+    initializeWebView();
     installDevToolsShortcuts();
 }
 
@@ -79,40 +80,55 @@ void MainWindow::installBridge()
     QString scriptSource = QString::fromUtf8(qwebchannelJs.readAll());
     scriptSource += QStringLiteral(R"JS(
 (function () {
-  if (window.__fotoboxHostBridgeInstalled) {
+  if (window.hostApp) {
     return;
   }
 
-  function exposeBridge() {
+  var nativeBridge;
+  var pendingCalls = [];
+
+  function invoke(method, ...args) {
+    if (nativeBridge) {
+      nativeBridge[method](...args);
+    } else {
+      pendingCalls.push([method, args]);
+    }
+  }
+
+  window.hostApp = {
+    minimize: function () { invoke('minimize'); },
+    maximize: function () { invoke('maximize'); },
+    restore: function () { invoke('restore'); },
+    setKiosk: function (enabled) { invoke('setKiosk', !!enabled); },
+    toggleKioskMode: function () { invoke('toggleKioskMode'); },
+    printerProperties: function () { invoke('printerProperties'); },
+    close: function () { invoke('close'); },
+    exit: function () { invoke('exit'); }
+  };
+
+  function connectBridge() {
     if (!window.qt || !window.qt.webChannelTransport || typeof QWebChannel === 'undefined') {
       return false;
     }
 
     new QWebChannel(window.qt.webChannelTransport, function (channel) {
-      var bridge = channel.objects.hostBridge;
-      if (!bridge) {
+      nativeBridge = channel.objects.hostBridge;
+      if (!nativeBridge) {
         return;
       }
 
-      window.hostApp = {
-        minimize: function () { bridge.minimize(); },
-        maximize: function () { bridge.maximize(); },
-        restore: function () { bridge.restore(); },
-        setKiosk: function (enabled) { bridge.setKiosk(!!enabled); },
-        printerProperties: function () { bridge.printerProperties(); },
-        close: function () { bridge.close(); },
-        exit: function () { bridge.exit(); }
-      };
-
-      window.__fotoboxHostBridgeInstalled = true;
+      for (var [method, args] of pendingCalls) {
+        nativeBridge[method](...args);
+      }
+      pendingCalls = [];
       window.dispatchEvent(new Event('hostAppReady'));
     });
 
     return true;
   }
 
-  if (!exposeBridge()) {
-    document.addEventListener('DOMContentLoaded', exposeBridge, { once: true });
+  if (!connectBridge()) {
+    document.addEventListener('DOMContentLoaded', connectBridge, { once: true });
   }
 })();
 )JS");
@@ -175,6 +191,8 @@ void MainWindow::minimizeWindow()
 void MainWindow::restoreWindow()
 {
     setKioskMode(false);
+    raise();
+    activateWindow();
 }
 
 void MainWindow::setKioskMode(bool enabled)
@@ -192,9 +210,23 @@ void MainWindow::setKioskMode(bool enabled)
     }
 }
 
+void MainWindow::toggleKioskMode()
+{
+    setKioskMode(!m_isKiosk);
+    raise();
+    activateWindow();
+}
+
 void MainWindow::showPrinterProperties()
 {
-    QPrinter printer(QPrinterInfo::defaultPrinter(), QPrinter::HighResolution);
+    const auto defaultPrinter = QPrinterInfo::defaultPrinter();
+    if (defaultPrinter.isNull()) {
+        QMessageBox::warning(this, windowTitle(),
+                             QStringLiteral("Es ist kein verwendbarer Standarddrucker eingerichtet."));
+        return;
+    }
+
+    QPrinter printer(defaultPrinter, QPrinter::HighResolution);
     QPrintDialog dialog(&printer, this);
     dialog.setWindowModality(Qt::WindowModal);
     dialog.setOption(QAbstractPrintDialog::PrintSelection, false);

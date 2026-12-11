@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Photobox.Bridge.ApiServer</name>
+    </assembly>
+    <members>
+        <member name="T:Photobox.Bridge.ApiServer.HealthPipeClient">
+            <summary>
+            Eigene BridgePipeClient-Instanz nur für den WorkerHealthMonitor: eigene Pipe-Verbindung,
+            eigenes Gate. Verhindert, dass ein Capture/Refresh/WaitNextFrame-Longpoll auf dem
+            Kommando-Kanal den Health-Ping blockiert, indem beide Kanäle komplett getrennt sind
+            (siehe FIX_PLAN.md Fix 2). Der Kommando-Pfad (BridgeApiEndpointMappings etc.) nutzt weiterhin
+            den normalen BridgePipeClient-Singleton.
+            </summary>
+        </member>
+        <member name="T:Photobox.Bridge.ApiServer.UsbCameraReset">
+            <summary>
+            The previous implementation used Windows WMI and Configuration Manager APIs. A Linux
+            service must not attempt an equivalent device reset without an explicitly configured,
+            privileged host integration. Recovery therefore remains the responsibility of the
+            deployed camera worker or the host's device-management setup.
+            </summary>
+        </member>
+        <member name="M:Photobox.Bridge.ApiServer.WorkerHealthMonitor.NotifyWorkerStarted">
+            <summary>
+            Setzt Grace-Period und Cooldown zurück, wenn extern ein Worker-Start ausgelöst wurde
+            (z.B. über AutoStartOnBoot oder manuellen API-Restart).
+            </summary>
+        </member>
+    </members>
+</doc>

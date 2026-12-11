@@ -212,7 +212,7 @@ public sealed class GphotoLiveViewPump
                 Task<int> readTask;
                 try
                 {
-                    readTask = stream.ReadAsync(buffer, 0, buffer.Length, linked.Token).AsTask();
+                    readTask = stream.ReadAsync(buffer, 0, buffer.Length, linked.Token);
                 }
                 catch (OperationCanceledException)
                 {

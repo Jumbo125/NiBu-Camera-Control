@@ -1,0 +1,6 @@
+/build*/
+/artifacts/
+/lib/*/*
+!/lib/*/.gitkeep
+/plugins/*/*
+!/plugins/*/.gitkeep

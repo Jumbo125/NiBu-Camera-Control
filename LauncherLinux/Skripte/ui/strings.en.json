@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "code": "en",
+    "name": "English"
+  },
+  "window.main.title": "NiBu Photobooth Launcher",
+  "label.console": "Console / Logs",
+  "btn.start": "Start",
+  "btn.stop": "Stop",
+  "btn.restart": "Restart",
+  "btn.openApp": "Open App",
+  "btn.openLogs": "Log Files",
+  "btn.advanced": "Advanced…",
+  "btn.refresh": "Refresh",
+  "tray.open": "Open",
+  "tray.exit": "Exit",
+  "adv.btn.fullInstall": "Full install",
+  "adv.btn.firewall": "Install firewall rules",
+  "adv.btn.editPort": "Edit Ports (Caddy)",
+  "adv.btn.watchdogStart": "Start watchdog",
+  "adv.btn.watchdogStop": "Stop watchdog",
+  "adv.btn.removeAll": "Remove all",
+  "adv.btn.firewallUninstall": "Remove firewall rules",
+  "adv.btn.shortcut": "Create Desktop Shortcut",
+  "adv.link.openStartupFolder": "Open startup folder",
+  "chk.debugMode": "Debug mode (show console windows)",
+  "linux.overview": "Overview",
+  "linux.task.install": "Install watchdog service",
+  "linux.task.remove": "Remove watchdog service",
+  "linux.autostart": "Create autostart shortcut"
+}

@@ -69,8 +69,11 @@ public static partial class Program
         mutex = null;
         ev = null;
 
-        if (TryCreateOrOpenMutex(OneInstanceMutexName, out var createdMutex)
-            && TryCreateOrOpenEvent(ReplaceEventName, out var createdEvent))
+        Mutex? createdMutex = null;
+        EventWaitHandle? createdEvent = null;
+
+        if (TryCreateOrOpenMutex(OneInstanceMutexName, out createdMutex)
+            && TryCreateOrOpenEvent(ReplaceEventName, out createdEvent))
         {
             mutex = createdMutex;
             ev = createdEvent;

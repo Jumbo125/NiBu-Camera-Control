@@ -27,6 +27,11 @@ void HostBridge::setKiosk(bool enabled)
     m_window->setKioskMode(enabled);
 }
 
+void HostBridge::toggleKioskMode()
+{
+    m_window->toggleKioskMode();
+}
+
 void HostBridge::printerProperties()
 {
     m_window->showPrinterProperties();
