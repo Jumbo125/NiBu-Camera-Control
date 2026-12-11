@@ -21,7 +21,7 @@ public sealed class AppSettings
     public string DefaultCaptureFolder { get; set; } = "captures";
 
     /// <summary>
-    /// Pfad/Name des gphoto2-Executables. Default "gphoto2" (muss im PATH liegen).
+    /// Pfad/Name des gphoto2-Executables. Default "gphoto2" sucht zuerst im lokalen Bundle.
     /// Erlaubt Override z.B. auf eine spezifische Installation.
     /// </summary>
     [DataMember(Name = "gphotoBinary")]

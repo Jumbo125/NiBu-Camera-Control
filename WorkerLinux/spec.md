@@ -20,7 +20,7 @@ referenziert, siehe [AGENTS.md](AGENTS.md)).
 ## Architektur
 
 ```
-APIServer  --Named Pipe (PhotoboxBridge.Cmd)-->  WorkerLinux (gphoto2-CLI)  -->  Kamera
+APIServer  --Named Pipe (Photobox.CameraBridge.CommandPipe)-->  WorkerLinux (gphoto2-CLI)  -->  Kamera
 ```
 
 Ersetzt ausschließlich die Kamera-Backend-Schicht des Windows-Worker
@@ -54,7 +54,7 @@ Executable.
   unverändert per `ProjectReference` aus `Worker/` eingebunden.
 - Pipe-Name muss mit dem im `APIServer` konfigurierten `Bridge.PipeName`
   übereinstimmen (Default `Photobox.CameraBridge.CommandPipe` im
-  APIServer-Beispiel bzw. `PhotoboxBridge.Cmd` als Shared-Default). Legacy-
+  APIServer-Beispiel und im WorkerLinux-Release). Legacy-
   Präfix `\\.\pipe\` wird akzeptiert und auf den reinen Namen normalisiert.
 - Capture-Pfade aus `CaptureRequestDto.Path`/`FileName` werden unverändert
   behandelt (lokale Linux-Pfade oder gemountete Netzwerkfreigaben) — keine

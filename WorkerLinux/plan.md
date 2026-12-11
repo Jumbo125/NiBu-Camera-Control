@@ -64,8 +64,8 @@ auf die Originalquelle garantiert das zuverlässiger als eine Hand-Kopie.
 ### Protokoll
 Längenpräfixiertes (4-Byte little-endian Int32) UTF-8-JSON auf einer Named
 Pipe. `PipeRequest{id,cmd,payload}` → `PipeResponse{id,ok,errorCode,
-errorMessage,payload}`. Pipe-Name Default `PhotoboxBridge.Cmd`
-(`PipeNames.CommandPipe`), überschreibbar über `appsettings.json`
+errorMessage,payload}. Pipe-Name im Linux-Release Default Photobox.CameraBridge.CommandPipe,
+überschreibbar über appsettings.json
 (`pipeName` / `ipc.pipeName` / Legacy `ipcPipeName`), Legacy-Präfix
 `\\.\pipe\` muss akzeptiert und abgeschnitten werden (siehe
 `NormalizePipeName` in `Worker/Photobox.CameraBridge/Program.cs`).

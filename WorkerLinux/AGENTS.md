@@ -43,7 +43,7 @@ libgphoto2-basierten Linux-CameraWorker. **Gearbeitet wird ausschließlich in
 
 ## Architektur in einem Satz
 
-`APIServer` ↔ Named Pipe (`PhotoboxBridge.Cmd`, längenpräfixiertes
+`APIServer` ↔ Named Pipe (`Photobox.CameraBridge.CommandPipe`, längenpräfixiertes
 UTF-8-JSON) ↔ `WorkerLinux`-Prozess ↔ `gphoto2`-CLI-Aufrufe (`ProcessStartInfo`
 + `ArgumentList`) ↔ Kamera.
 

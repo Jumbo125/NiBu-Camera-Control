@@ -24,7 +24,7 @@ fi
 
 export NIBU_LAUNCHER_ENTRY="$root/start_launcher.sh"
 if [[ -f $root/lib/$runtime/libQt6Core.so.6 ]]; then
-    if [[ ! -d $root/plugins/$runtime/platforms ]]; then
+    if [[ ${1:-} != --config && ! -d $root/plugins/$runtime/platforms ]]; then
         printf 'Qt-Plattformplugins fehlen unter %s/plugins/%s/platforms.\n' "$root" "$runtime" >&2
         exit 1
     fi
@@ -35,4 +35,4 @@ if [[ -f $root/lib/$runtime/libQt6Core.so.6 ]]; then
     export QT_PLUGIN_PATH="$NIBU_QT_PLUGIN_DIR"
 fi
 
-exec "$root/nibu-launcher" --root "$root" "$@"
+exec "$root/nibu-launcher" "$@"

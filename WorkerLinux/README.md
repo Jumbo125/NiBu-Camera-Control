@@ -27,8 +27,8 @@ bestehenden).
 
 ## Abhängigkeiten (Zielsystem)
 
-- `gphoto2` + `libgphoto2` (Paketname je Distribution, z. B. `gphoto2` unter
-  Debian/Raspberry Pi OS).
+- Die Builds enthalten `gphoto2`, seine Bibliotheken sowie Kamera- und I/O-Module.
+  Ohne den mitgelieferten Ordner verwendet der Worker `gphoto2` aus dem `PATH`.
 - udev-Regeln für den jeweiligen Kameratyp, damit der Dienstbenutzer ohne
   root auf das USB-Gerät zugreifen kann (üblicherweise Mitgliedschaft in der
   `plugdev`-Gruppe plus die von `libgphoto2` mitgelieferten udev-Regeln).
@@ -42,10 +42,17 @@ bestehenden).
 ./build_arm.sh   # linux-arm64
 ```
 
-Erzeugt `artifacts/linux-x64/CameraWorker` bzw.
-`artifacts/linux-arm64/CameraWorker`. `appsettings.json` bleibt bewusst
-extern neben der Executable (Deployment-spezifische Konfiguration, u. a.
-Pipe-Name und `defaultCaptureFolder`).
+Kopiere aus `artifacts/linux-x64/` (AMD64) bzw. `artifacts/linux-arm64/` (ARM64)
+die Datei `CameraWorker`, die `appsettings.json` und den vollständigen
+Ordner `gphoto2/` gemeinsam ins Release. Der Worker findet das Bundle neben
+der Programmdatei. Ein expliziter `gphotoBinary`-Pfad in der Konfiguration
+hat Vorrang.
+
+Für das Bundle lädt das Build-Skript Debian-Pakete über APT und entpackt sie
+in den Ausgabeordner. Der Build-Rechner braucht Paketindizes für die
+Zielarchitektur und Zugriff auf die Paketquellen. Verwende Paketquellen, die
+zur Linux-Version des Zielsystems passen. Systemloader und glibc kommen vom Zielsystem.
+Die hier erzeugten Bundles aus Debian 13 benötigen glibc 2.38 oder neuer.
 
 ## Konfiguration / Pipe-Kompatibilität
 

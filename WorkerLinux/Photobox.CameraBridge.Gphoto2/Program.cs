@@ -24,6 +24,8 @@ namespace Photobox.CameraBridge.Gphoto2;
 /// </summary>
 internal static class Program
 {
+    // Muss dem durch LauncherLinux erzeugten Bridge.PipeName entsprechen.
+    private const string DefaultPipeName = "Photobox.CameraBridge.CommandPipe";
     private static async Task<int> Main(string[] args)
     {
         string? logPath = null;
@@ -134,8 +136,8 @@ internal static class Program
 
             var pipeName = ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory)
                 ?? settings.PipeName
-                ?? Shared.PipeNames.CommandPipe;
-            pipeName = NormalizePipeName(pipeName) ?? Shared.PipeNames.CommandPipe;
+                ?? DefaultPipeName;
+            pipeName = NormalizePipeName(pipeName) ?? DefaultPipeName;
 
             logger.Info("IPC: using pipe name: " + pipeName);
 
@@ -561,8 +563,8 @@ internal static class Program
         string? pipeName = null;
         if (!forceKill)
         {
-            try { pipeName = ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory) ?? Shared.PipeNames.CommandPipe; }
-            catch { pipeName = Shared.PipeNames.CommandPipe; }
+            try { pipeName = ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory) ?? DefaultPipeName; }
+            catch { pipeName = DefaultPipeName; }
         }
 
         try

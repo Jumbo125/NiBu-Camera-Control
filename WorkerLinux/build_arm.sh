@@ -17,3 +17,5 @@ dotnet publish "$project" \
   -p:DebugSymbols=false
 
 chmod +x "$output/CameraWorker"
+
+bash "$script_dir/bundle_gphoto2.sh" arm64 "$output"

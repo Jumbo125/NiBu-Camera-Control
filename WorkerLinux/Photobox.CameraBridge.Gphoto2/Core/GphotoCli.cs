@@ -65,6 +65,20 @@ public sealed class GphotoCli
             CreateNoWindow = true,
         };
 
+        var bundle = Path.Combine(AppContext.BaseDirectory, "gphoto2");
+        var bundledBinary = Path.Combine(bundle, "bin", "gphoto2");
+        if (_binary == "gphoto2" && File.Exists(bundledBinary))
+        {
+            psi.FileName = bundledBinary;
+            var libraryDir = Path.Combine(bundle, "lib");
+            psi.Environment.TryGetValue("LD_LIBRARY_PATH", out var inheritedLibraryPath);
+            psi.Environment["LD_LIBRARY_PATH"] = string.IsNullOrEmpty(inheritedLibraryPath)
+                ? libraryDir
+                : libraryDir + Path.PathSeparator + inheritedLibraryPath;
+            psi.Environment["CAMLIBS"] = Path.Combine(bundle, "camlibs");
+            psi.Environment["IOLIBS"] = Path.Combine(bundle, "iolibs");
+        }
+
         foreach (var a in args)
             psi.ArgumentList.Add(a);
 

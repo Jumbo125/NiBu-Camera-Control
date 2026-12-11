@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "configuration.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -485,8 +486,9 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; ++i)
         raw << argv[i];
     const bool headless = raw.contains("--watchdog");
+    const bool configure = raw.value(0) == "--config";
     std::unique_ptr<QCoreApplication> app;
-    if (headless || raw.contains("--help") || raw.contains("-h"))
+    if (configure || headless || raw.contains("--help") || raw.contains("-h"))
         app = std::make_unique<QCoreApplication>(argc, argv);
     else
         app = std::make_unique<QApplication>(argc, argv);
@@ -502,6 +504,9 @@ int main(int argc, char **argv)
     }
 
     QCoreApplication::setApplicationName("nibu-launcher");
+    if (configure)
+        return configurationCli(app->arguments());
+
     QCommandLineParser parser;
     parser.setApplicationDescription("NiBu Photobooth Launcher für Linux");
     parser.addHelpOption();

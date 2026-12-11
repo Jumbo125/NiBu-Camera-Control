@@ -7,9 +7,8 @@ den vollständigen Vertrag/Implementierungsplan.
 
 ## Abhängigkeiten (Zielsystem)
 
-- `gphoto2` + `libgphoto2` (z. B. `apt install gphoto2` unter Debian/Raspberry
-  Pi OS). Getestet gegen gphoto2 CLI ≥ 2.5.x-Versionsreihe; exaktes Feature-
-  Set hängt von der installierten `libgphoto2`-Version ab.
+- Die Builds enthalten `gphoto2` und `libgphoto2` im Ordner `gphoto2/`.
+  Ohne Bundle kann der Worker eine Systeminstallation verwenden.
 - udev-Regeln für den jeweiligen Kameratyp, damit der Dienstbenutzer ohne
   root auf das USB-Gerät zugreifen kann (üblicherweise Mitgliedschaft in der
   `plugdev`-Gruppe plus die von `libgphoto2` mitgelieferten udev-Regeln,
@@ -20,12 +19,12 @@ den vollständigen Vertrag/Implementierungsplan.
 ## Build
 
 ```bash
-../build_amd.sh   # linux-x64  -> artifacts/linux-x64/CameraWorker
-../build_arm.sh   # linux-arm64 -> artifacts/linux-arm64/CameraWorker
+./build_amd.sh   # linux-x64  -> artifacts/linux-x64/
+./build_arm.sh   # linux-arm64 -> artifacts/linux-arm64/
 ```
 
-(Aus `WorkerLinux/` heraus aufrufen; `appsettings.json` bleibt bewusst extern
-neben der Executable.)
+Führe die Befehle in `WorkerLinux/` aus. Kopiere `CameraWorker`,
+`appsettings.json` und den Ordner `gphoto2/` gemeinsam ins Release.
 
 ## Start
 
@@ -51,7 +50,7 @@ Debug-CLI (Parität zum Windows-Original, kein IPC nötig):
 
 ```json
 {
-  "pipeName": "PhotoboxBridge.Cmd",
+  "pipeName": "Photobox.CameraBridge.CommandPipe",
   "liveViewFps": 20,
   "keepAliveSeconds": 60,
   "defaultCaptureFolder": "captures",
@@ -64,7 +63,7 @@ Debug-CLI (Parität zum Windows-Original, kein IPC nötig):
 - `defaultCaptureFolder`: relative Pfade werden relativ zu
   `AppContext.BaseDirectory` aufgelöst (nicht relativ zum aktuellen
   Arbeitsverzeichnis).
-- `gphotoBinary`: Override, falls `gphoto2` nicht im `PATH` liegt.
+- `gphotoBinary`: Bei Standardwert `gphoto2` bevorzugt der Worker das Bundle neben `CameraWorker`. Ein expliziter Pfad wählt eine andere Installation.
 
 ## IPC-Vertrag
 

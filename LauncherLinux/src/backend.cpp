@@ -13,6 +13,7 @@
 #include <signal.h>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <memory>
 
 namespace {
@@ -44,6 +45,39 @@ QString desktopArgument(QString value)
         value.replace(ch, QString("\\") + ch);
     value.replace("\\", "\\\\");
     return '"' + value + '"';
+}
+
+QString runtimeArchitecture()
+{
+    const auto architecture = QSysInfo::currentCpuArchitecture().toLower();
+    if (architecture == "x86_64" || architecture == "amd64")
+        return "amd64";
+    if (architecture == "aarch64" || architecture == "arm64")
+        return "arm64";
+    return {};
+}
+
+QString portablePython(const QDir &root)
+{
+    const auto architecture = runtimeArchitecture();
+    return architecture.isEmpty() ? QString() : root.filePath(pythonDir + "python_linux_" + architecture + "/bin/python3");
+}
+
+bool hasCaddy(const QDir &root)
+{
+    const auto architecture = runtimeArchitecture();
+    QStringList candidates;
+    if (architecture == "amd64")
+        candidates << "caddy_Amd" << "caddy_amd";
+    else if (architecture == "arm64")
+        candidates << "caddy_arm";
+    candidates << "caddy";
+    for (const auto &candidate : candidates) {
+        const QFileInfo file(root.filePath(candidate));
+        if (file.isFile() && file.isExecutable())
+            return true;
+    }
+    return !QStandardPaths::findExecutable("caddy").isEmpty();
 }
 }
 
@@ -96,10 +130,15 @@ QStringList Backend::preflight() const
         if (!file.isFile() || !file.isReadable())
             errors << "Datei fehlt oder ist nicht lesbar: " + root.filePath(path);
     }
-    for (const auto &program : {"caddy", "python3"}) {
-        if (QStandardPaths::findExecutable(program).isEmpty()
-            && !QFileInfo(root.filePath(program)).isExecutable())
-            errors << QString("Programm fehlt: %1").arg(program);
+    if (!hasCaddy(root)) {
+        errors << "Programm fehlt: caddy";
+    }
+    const auto python = portablePython(root);
+    if ((python.isEmpty() || !QFileInfo(python).isExecutable())
+        && !QFileInfo(root.filePath(pythonDir + ".venv/bin/python")).isExecutable()
+        && !QFileInfo(root.filePath("python3")).isExecutable()
+        && QStandardPaths::findExecutable("python3").isEmpty()) {
+        errors << "Python-Interpreter fehlt oder ist nicht ausführbar.";
     }
     if (!QFileInfo::exists(script("start")) && config.value("backend/target").toString().isEmpty()) {
         const auto api = root.filePath(config.value("backend/api_binary",
@@ -258,6 +297,8 @@ void Backend::run(const QString &name, const QStringList &args, Done done, Log l
         if (name == "check_firewall" || name.startsWith("firewall_")) {
             arguments.insert(1, "--root");
             arguments.insert(2, root.absolutePath());
+            arguments.insert(3, "--launcher");
+            arguments.insert(4, launcherEntry());
         }
         arguments.prepend(program);
         program = pkexec;
