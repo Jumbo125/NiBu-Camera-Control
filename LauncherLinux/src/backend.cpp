@@ -479,7 +479,7 @@ bool Backend::pause(int seconds)
 
 QString Backend::appProgram() const
 {
-    return root.filePath(config.value("app/program", "fotobox-qtwebengine-host").toString());
+    return root.filePath(config.value("app/program", "Browser/fotobox-qtwebengine-host").toString());
 }
 
 bool Backend::openApp(bool kiosk) const
