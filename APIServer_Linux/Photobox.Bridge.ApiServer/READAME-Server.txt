@@ -1,0 +1,17 @@
+Photobox CameraBridge API Server
+
+The maintained Linux build, deployment, compatibility, and limitation documentation is
+in ../README.md and ../spec.md.
+
+The HTTP API remains unchanged:
+- public: GET /, GET /live.mjpg (or Bridge.MjpegPath), GET /api/status
+- camera: GET /api/cameras; POST /api/select; POST /api/refresh
+- live view: POST /api/liveview/start; POST /api/liveview/stop; GET/POST /api/liveview/fps
+- settings: GET/POST /api/settings
+- capture: POST /api/capture and POST /api/capture-liveview
+- worker: GET /api/worker/reachable; GET /api/worker/ping; POST /api/worker/restart
+- watchdog: GET/POST /api/watchdog
+
+When authentication is enabled, send X-Api-Key or Authorization: Bearer <key> for the
+protected endpoints. Capture file paths are returned and interpreted by the worker; on
+Linux they may be POSIX paths or paths on mounted network storage.
