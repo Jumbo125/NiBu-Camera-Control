@@ -70,7 +70,7 @@ CMake installiert die Programmdatei, `start_launcher.sh` und das vorhandene Qt-B
 
 1. Die Weboberfläche unter `booth/`, das Caddyfile, die beiden Python-Server und die Linux-Camera-Bridge entsprechend der unten stehenden Pfade bereitstellen.
 2. `./start_launcher.sh` als normaler Photobox-Benutzer aufrufen.
-3. Im Tab **Erweitert** die Aktion **Alles installieren** wählen und die vier Ports bestätigen. Das Skript prüft zuerst die Laufzeitdateien, setzt die Dienstkonfiguration und installiert und startet den systemd-Watchdog.
+3. Im Tab **Erweitert** die Aktion **Alles installieren** wählen und die vier Ports bestätigen. Das Skript macht zuerst die Programme ausführbar (`chmod +x`): den Browser unter `Browser/`, Bridge, Camera-Worker und `gphoto2` unter `booth/tools/camerabridge/`, die portable Python-Runtime unter `python_linux_*/bin/` sowie `caddy` und `caddy_*` im Photobox-Hauptordner. Dafür sind keine Administratorrechte nötig. Danach prüft es die Laufzeitdateien, setzt die Dienstkonfiguration und installiert und startet den systemd-Watchdog.
 4. Über **Starten** das Backend bei Bedarf manuell starten. In der Übersicht die vier Statusanzeigen prüfen und dann **Fotobox öffnen** wählen.
 5. Bei Bedarf separat die Firewall-Freigabe oder eine Desktop- und Autostart-Verknüpfung einrichten.
 
@@ -131,7 +131,7 @@ Der Launcher-Watchdog ist ein eigener, persistenter Benutzerdienst `nibu-photobo
 
 Die Firewall-Freigabe ist optional. Bei aktivem UFW kann der Launcher den eingehenden **Caddy-TCP-Port** freigeben. Die Aktion markiert ihre eigenen Regeln, lässt fremde Regeln bestehen und kann eigene alte Freigaben nach einem Portwechsel entfernen. UFW selbst wird durch den Launcher weder installiert noch aktiviert. [UFW-Handbuch](https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html)
 
-Für Firewall-Aktionen im Launcher kann `pkexec` pro Skript aktiviert werden. Diese Einträge gehören in `launcher/launcher_config.ini` des Photobox-Ordners. Privilegierte Aktionen sollten über vertrauenswürdige, administrativ verwaltete Skripte laufen.
+Für Firewall-Aktionen im Launcher lässt sich pro Skript eine Rechteerhöhung aktivieren. Diese Einträge gehören in `launcher/launcher_config.ini` des Photobox-Ordners. Der Launcher öffnet dann ein Terminalfenster und führt das Skript dort mit `sudo` aus. Das Passwort wird im Terminal eingegeben. Er sucht nacheinander `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `mate-terminal`, `lxterminal` und `xterm`. Wird keines gefunden, zeigt er den fertigen `sudo`-Befehl an, der sich im Terminal ausführen lässt. Privilegierte Aktionen sollten über vertrauenswürdige, administrativ verwaltete Skripte laufen.
 
 ```ini
 [elevation]
@@ -140,7 +140,7 @@ firewall_uninstall=true
 # check_firewall=true
 ```
 
-Der laufende Firewall-Status erfordert ebenfalls Administratorrechte. Wer keinen Dialog beim Statusabruf möchte, kann den Check separat im Terminal ausführen:
+Der laufende Firewall-Status erfordert ebenfalls Administratorrechte. Wer kein Terminalfenster beim Statusabruf möchte, kann den Check separat im Terminal ausführen:
 
 ```bash
 sudo ./launcher/check_firewall.sh --root "$PWD"
@@ -161,7 +161,7 @@ Die [Skriptübersicht](launcher_skript.md) beschreibt jede Datei aus `Skripte/` 
 | Firewall steuern | `firewall_install.sh`, `firewall_uninstall.sh`, `check_firewall.sh` | Die Logik liegt in `firewall.sh`. Der Check liefert JSON mit `firewall_ok`, `firewall_rules_missing` oder `firewall_error`. |
 | Fotobox und Kiosk öffnen | `open_app.sh`, `kiosk_wait_and_start.sh` | Die Desktop-Verknüpfungen werden vom Launcher erzeugt. |
 
-Ein eigenes Aktionsskript unter `<Photobox>/launcher/` hat bei Aufrufen aus der Oberfläche Vorrang. Eigene `start.sh` und `stop.sh` ersetzen die entsprechenden Standardaktionen. Alternativ kann ein vorhandenes systemd-Target konfiguriert werden. Helferskripte im Terminal akzeptieren `--root PFAD` als erste Option. Normale Aufrufe aus dem Launcher erhalten `PHOTOBOX_ROOT` sowie den Photobox-Ordner als Arbeitsverzeichnis. Bei einem privilegierten Firewall-Aufruf übergibt der Launcher den Photobox-Pfad und den vollqualifizierten Launcherpfad als Argumente, damit die bereinigte Umgebung von `pkexec` genügt.
+Ein eigenes Aktionsskript unter `<Photobox>/launcher/` hat bei Aufrufen aus der Oberfläche Vorrang. Eigene `start.sh` und `stop.sh` ersetzen die entsprechenden Standardaktionen. Alternativ kann ein vorhandenes systemd-Target konfiguriert werden. Helferskripte im Terminal akzeptieren `--root PFAD` als erste Option. Normale Aufrufe aus dem Launcher erhalten `PHOTOBOX_ROOT` sowie den Photobox-Ordner als Arbeitsverzeichnis. Bei einem privilegierten Firewall-Aufruf übergibt der Launcher den Photobox-Pfad und den vollqualifizierten Launcherpfad als Argumente, damit die bereinigte Umgebung von `sudo` genügt.
 
 Weitere Standardwerte und Optionen in `launcher/launcher_config.ini`:
 
