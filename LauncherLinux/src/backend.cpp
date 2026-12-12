@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -14,6 +15,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QTemporaryDir>
 #include <memory>
 
 namespace {
@@ -288,24 +290,17 @@ void Backend::run(const QString &name, const QStringList &args, Done done, Log l
     QString program = "/bin/bash";
     QStringList arguments{path};
     arguments += scriptArgs;
-    if (config.value("elevation/" + name, false).toBool() && ::getuid() != 0) {
-        const auto pkexec = QStandardPaths::findExecutable("pkexec");
-        if (pkexec.isEmpty()) {
-            done({-1, {}, "pkexec fehlt."});
-            return;
-        }
-        if (name == "check_firewall" || name.startsWith("firewall_")) {
-            arguments.insert(1, "--root");
-            arguments.insert(2, root.absolutePath());
-            arguments.insert(3, "--launcher");
-            arguments.insert(4, launcherEntry());
-        }
-        arguments.prepend(program);
-        program = pkexec;
+    const bool elevate = config.value("elevation/" + name, false).toBool() && ::getuid() != 0;
+    if (elevate && (name == "check_firewall" || name.startsWith("firewall_"))) {
+        // sudo setzt die Umgebung zurück, deshalb gehen Pfade als Argumente mit.
+        arguments.insert(1, "--root");
+        arguments.insert(2, root.absolutePath());
+        arguments.insert(3, "--launcher");
+        arguments.insert(4, launcherEntry());
     }
     const int seconds = name == "install" ? 600 : name == "uninstall" ? 300
                         : name == "start" ? 90 : 30;
-    command(program, arguments, seconds, [done](RunResult result) {
+    const auto finish = [done](RunResult result) {
         if (result.code == 126 && result.error.isEmpty())
             result.error = "Ausführung abgebrochen oder Zugriff verweigert.";
         if (result.code == 127 && result.error.isEmpty())
@@ -319,7 +314,97 @@ void Backend::run(const QString &name, const QStringList &args, Done done, Log l
         if (result.code == 0 && allOk.isBool() && !allOk.toBool())
             result.error = "Skript meldet allOk=false.";
         done(result);
-    }, log);
+    };
+    if (!elevate) {
+        command(program, arguments, seconds, finish, log);
+        return;
+    }
+
+    // Administratoraktion: Terminalfenster mit sudo. Die Ausgabe des Skripts und sein
+    // Exit-Code landen in Dateien, weil das Terminal sie nicht an den Launcher zurückgibt.
+    struct Terminal {
+        const char *program;
+        QStringList prefix;
+    };
+    static const QList<Terminal> terminals = {
+        {"x-terminal-emulator", {"-e"}},
+        {"gnome-terminal", {"--wait", "--"}},
+        {"konsole", {"--nofork", "-e"}},
+        {"xfce4-terminal", {"--disable-server", "-x"}},
+        {"mate-terminal", {"--disable-factory", "-x"}},
+        {"lxterminal", {"-e"}},
+        {"xterm", {"-e"}},
+    };
+    QString terminal;
+    QStringList prefix;
+    for (const auto &candidate : terminals) {
+        terminal = QStandardPaths::findExecutable(candidate.program);
+        if (!terminal.isEmpty()) {
+            prefix = candidate.prefix;
+            break;
+        }
+    }
+    const auto manual = "sudo " + program + " " + arguments.join(' ');
+    if (terminal.isEmpty()) {
+        done({-1, {}, "Kein Terminal gefunden. Bitte im Terminal ausführen: " + manual});
+        return;
+    }
+    auto dir = std::make_shared<QTemporaryDir>();
+    if (!dir->isValid()) {
+        done({-1, {}, "Temporäres Verzeichnis konnte nicht angelegt werden."});
+        return;
+    }
+    const auto outFile = dir->filePath("out");
+    const auto codeFile = dir->filePath("code");
+    const QString wrapper =
+        "out=$1; code=$2; shift 2; "
+        "sudo \"$@\" >\"$out\"; rc=$?; "
+        "printf '%s' \"$rc\" >\"$code.tmp\" && mv \"$code.tmp\" \"$code\"; "
+        "if [ \"$rc\" -ne 0 ]; then printf '\\nFehlgeschlagen (Code %s). Enter zum Schliessen ' \"$rc\"; read -r _; fi";
+    QStringList terminalArgs = prefix;
+    terminalArgs << "/bin/bash" << "-c" << wrapper << "nibu" << outFile << codeFile << program << arguments;
+
+    struct State {
+        QElapsedTimer started;
+        QElapsedTimer ended;
+        bool terminalEnded = false;
+        bool forked = false;
+        int terminalCode = 0;
+        QString terminalError;
+    };
+    auto state = std::make_shared<State>();
+    state->started.start();
+    auto *poll = new QTimer(this);
+    connect(poll, &QTimer::timeout, this, [poll, dir, state, finish, outFile, codeFile, manual] {
+        const auto stop = [&](RunResult result) {
+            poll->stop();
+            poll->deleteLater();
+            finish(std::move(result));
+        };
+        if (QFileInfo::exists(codeFile)) {
+            QFile code(codeFile), out(outFile);
+            code.open(QIODevice::ReadOnly);
+            out.open(QIODevice::ReadOnly);
+            stop({code.readAll().trimmed().toInt(), out.readAll(), {}});
+        } else if (state->terminalEnded && state->ended.elapsed() > 2000
+                   && !(state->forked && state->terminalCode == 0)) {
+            stop({-1, {}, state->terminalError.isEmpty()
+                ? "Abgebrochen. Das Terminal wurde geschlossen, bevor die Aktion fertig war."
+                : "Terminal konnte nicht gestartet werden: " + state->terminalError
+                    + ". Bitte im Terminal ausführen: " + manual});
+        } else if (state->started.elapsed() > 300 * 1000) {
+            stop({-1, {}, "Zeitlimit überschritten."});
+        }
+    });
+    poll->start(300);
+    command(terminal, terminalArgs, 300, [state](RunResult result) {
+        state->terminalEnded = true;
+        state->terminalCode = result.code;
+        state->terminalError = result.error;
+        // Ein Terminal, das sofort zurückkehrt, hat sich in einen Hintergrundprozess gelöst.
+        state->forked = state->started.elapsed() < 2000;
+        state->ended.start();
+    }, {});
 }
 
 void Backend::control(const QString &action, bool debug, Done done, Log log)
