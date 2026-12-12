@@ -2,3 +2,4 @@
 /artifacts/*/.gphoto2.*/
 /artifacts/*/v4l-utils/
 /artifacts/*/.v4l-utils.*/
+/artifacts/*.tar.gz
