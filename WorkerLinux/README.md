@@ -65,9 +65,11 @@ gibt es für Webcams nicht. LiveView läuft mit 640x480, Aufnahmen mit bis zu
 ```
 
 Kopiere aus `artifacts/linux-x64/` (AMD64) bzw. `artifacts/linux-arm64/` (ARM64)
-die Datei `CameraWorker`, die `appsettings.json` und den vollständigen
-Ordner `gphoto2/` gemeinsam ins Release. Der Worker findet das Bundle neben
-der Programmdatei. Ein expliziter `gphotoBinary`-Pfad in der Konfiguration
+die Dateien `CameraWorker`, `appsettings.json`, `camera-ui`, `camera-ui.json`
+und die vollständigen Ordner `gphoto2/` und `v4l-utils/` gemeinsam ins Release.
+Der Worker findet alles neben der Programmdatei. `./pack.sh` packt beide
+Architekturen nach `artifacts/worker-linux.tar.gz`; erst unter Linux entpacken,
+damit Symlinks und Ausführrechte erhalten bleiben. Ein expliziter `gphotoBinary`-Pfad in der Konfiguration
 hat Vorrang.
 
 Für das Bundle lädt das Build-Skript Debian-Pakete über APT und entpackt sie
@@ -95,6 +97,11 @@ beziehen sich auf den Worker-Ordner). Fehlen die Ordner, gilt das Qt des
 Systems. Der Build schreibt die Datei neu; andere Pfade lassen sich dabei über
 `QT_LIB_DIR` und `QT_PLUGIN_DIR` setzen. Zum Bauen werden CMake und
 `qt6-base-dev` für die Zielarchitektur benötigt.
+
+`build_amd.sh` und `build_arm.sh` bauen die UI über `build_ui.sh` mit. Qt liegt
+nicht im Ordner `artifacts/`: Die Standardpfade in `camera-ui.json` zeigen auf
+die Qt-Laufzeit des Launchers (`launcher/lib/...`, `launcher/plugins/...`). Wird
+der Worker ohne Launcher kopiert, muss Qt 6 auf dem Zielsystem installiert sein.
 
 ## Webcam unter WSL
 

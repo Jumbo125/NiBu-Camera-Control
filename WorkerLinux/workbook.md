@@ -5,9 +5,26 @@
 > Quelle des Plans: [plan.md](plan.md) (verbindlich für Dateiliste/Verhalten),
 > [spec.md](spec.md) (Kurzfassung Vertrag), [AGENTS.md](AGENTS.md) (Scope-Regeln).
 
-Letztes Update: 2026-12-11
+Letztes Update: 2026-12-12
 
-## Status: ERSTE VOLLSTÄNDIGE IMPLEMENTIERUNG FERTIG — UNGETESTET
+## Stand 2026-12-12: UI, Webcam-Backend, Bundles
+
+- **Bedienoberfläche** `camera-ui` (Qt 6, `ui/main.cpp`): Kameraauswahl,
+  LiveView, FPS, Einstellungen, Aufnahme, Log; spricht nur den IPC-Vertrag.
+  Gestartet über `Core/UiProcess.cs`, wenn ein Display vorhanden ist;
+  `--headless` unterdrückt sie, `CameraWorker ui` öffnet sie separat. Gebaut
+  mit `build_ui.sh`, Qt-Pfade in `camera-ui.json` (siehe README.md).
+- **Kamera-Backends** `auto` (Default), `gphoto2`, `v4l2`: `Core/ICameraCli.cs`,
+  `Core/V4l2Cli.cs`, `Core/AutoCameraCli.cs`. Der Watchdog wählt nach Recovery
+  nur die zuletzt gewählte Kamera wieder aus.
+- **Bundles/Paket:** `bundle_gphoto2.sh`, `bundle_v4l-utils.sh`, `pack.sh`.
+- **Offen:** Aufnahme, LiveView und Watchdog mit echter Kamera (DSLR und
+  Webcam), Test auf echtem ARM64-Gerät, End-to-End mit dem `APIServer`.
+
+Die Abschnitte darunter beschreiben den Stand vom 2026-12-11; "nicht gebaut"
+und "headless ohne UI" sind überholt.
+
+## Status 2026-12-11: ERSTE VOLLSTÄNDIGE IMPLEMENTIERUNG FERTIG — UNGETESTET
 
 Alle in plan.md §4 gelisteten Dateien sind angelegt und beschreiben den
 kompletten IPC-Vertrag + Kamera-Backend gegen `gphoto2`-CLI. **Noch nicht**
