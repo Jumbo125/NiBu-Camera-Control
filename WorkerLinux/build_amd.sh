@@ -20,3 +20,4 @@ chmod +x "$output/CameraWorker"
 
 bash "$script_dir/bundle_gphoto2.sh" amd64 "$output"
 bash "$script_dir/bundle_v4l-utils.sh" amd64 "$output"
+bash "$script_dir/build_ui.sh" amd64 "$output"

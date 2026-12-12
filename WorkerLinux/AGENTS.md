@@ -88,3 +88,6 @@ verbliebenen Windows-Pfade/APIs, Übereinstimmung mit dem IPC-Vertrag).
    prüfen.
 2. [spec.md](spec.md) und [plan.md](plan.md) aktualisieren.
 3. Erst danach `WorkerLinux`-Code anpassen.
+
+
+## Keine bin/ und obj/ ordner durchsuchen  und analysieren

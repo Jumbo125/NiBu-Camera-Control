@@ -19,8 +19,8 @@ namespace Photobox.CameraBridge.Gphoto2;
 
 /// <summary>
 /// Einstiegspunkt des Linux-CameraWorker. Äquivalent zu
-/// Worker/Photobox.CameraBridge/Program.cs, aber headless (kein WinForms/Tray) - siehe
-/// WorkerLinux/plan.md Abschnitt 4. "--headless" ist auf Linux implizit immer aktiv.
+/// Worker/Photobox.CameraBridge/Program.cs. Die Oberfläche ist ein eigener Qt-Prozess (ui/),
+/// der über die IPC-Pipe arbeitet; "--headless" unterdrückt sie.
 /// </summary>
 internal static class Program
 {
@@ -102,6 +102,10 @@ internal static class Program
             }
         }
 
+        // "CameraWorker ui": nur die Oberfläche öffnen, für einen bereits laufenden (headless) Worker.
+        if (args?.Any(a => string.Equals(a, "ui", StringComparison.OrdinalIgnoreCase)) == true)
+            return await RunUiOnlyAsync(logger).ConfigureAwait(false);
+
         var opts = StartupOptions.Parse(args, logger);
 
         Mutex? oneInstanceMutex = null;
@@ -141,6 +145,7 @@ internal static class Program
 
             logger.Info("IPC: using pipe name: " + pipeName);
 
+            UiProcess? ui = null;
             var shutdownSignal = new TaskCompletionSource();
             int shutdownDone = 0;
             BridgeIpcServer? ipc = null;
@@ -149,6 +154,7 @@ internal static class Program
             {
                 if (Interlocked.Exchange(ref shutdownDone, 1) == 1) return;
 
+                try { ui?.Dispose(); } catch { }            // UI schließen
                 try { ipc?.Dispose(); } catch { }           // 0) IPC stoppen
                 try { watchdog.Dispose(); } catch { }        // 1) Watchdog stoppen
                 try { cameraHost.StopLiveView(); } catch { } // 2) LiveView stoppen
@@ -178,7 +184,24 @@ internal static class Program
                 logger.Warn("Failed to register POSIX signal handlers: " + ex.Message);
             }
 
-            logger.Info("Starting in HEADLESS mode (Worker IPC enabled).");
+            if (!opts.Headless && UiProcess.HasDisplay)
+                ui = UiProcess.TryStart(pipeName, logger, logger);
+
+            if (ui == null)
+            {
+                logger.Info("Starting in HEADLESS mode (Worker IPC enabled).");
+            }
+            else
+            {
+                logger.Info("Starting with UI (Worker IPC enabled).");
+
+                // Schließen des Fensters beendet den Worker; ein Absturz der UI dagegen nicht.
+                _ = ui.WaitForExitAsync().ContinueWith(exit =>
+                {
+                    if (exit.Result == 0) ShutdownOnce();
+                    else logger.Warn($"UI beendet mit Exit-Code {exit.Result}, Worker läuft headless weiter.");
+                }, TaskScheduler.Default);
+            }
 
             StartWorkerStartupSequence(cameraHost, watchdog, opts, logger);
 
@@ -198,6 +221,16 @@ internal static class Program
 
             try { oneInstanceMutex?.Dispose(); } catch { }
         }
+    }
+
+    private static async Task<int> RunUiOnlyAsync(RingLogger logger)
+    {
+        var settings = AppSettingsLoader.LoadOrDefault(AppContext.BaseDirectory, logger);
+        var pipeName = NormalizePipeName(ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory) ?? settings.PipeName)
+            ?? DefaultPipeName;
+
+        using var ui = UiProcess.TryStart(pipeName, log: null, diagnostics: logger);
+        return ui == null ? 1 : await ui.WaitForExitAsync().ConfigureAwait(false);
     }
 
     private static void StartWorkerStartupSequence(GphotoCameraHost host, GphotoUsbWatchdog watchdog, StartupOptions opts, RingLogger log)

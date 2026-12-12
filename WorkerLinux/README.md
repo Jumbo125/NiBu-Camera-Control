@@ -76,6 +76,33 @@ Zielarchitektur und Zugriff auf die Paketquellen. Verwende Paketquellen, die
 zur Linux-Version des Zielsystems passen. Systemloader und glibc kommen vom Zielsystem.
 Die hier erzeugten Bundles aus Debian 13 benötigen glibc 2.38 oder neuer.
 
+## Bedienoberfläche
+
+`camera-ui` (Qt 6, Quellcode in `ui/`) bietet Kameraauswahl, LiveView, FPS,
+Einstellungen, Aufnahme und Log. Sie spricht nur den vorhandenen IPC-Vertrag.
+
+- `./CameraWorker` startet Worker und Oberfläche, sofern ein Display vorhanden
+  ist. Schließen des Fensters beendet den Worker.
+- `./CameraWorker --headless` (so startet ihn der `APIServer`) zeigt keine UI.
+- `./CameraWorker ui` öffnet die Oberfläche zu einem bereits laufenden Worker.
+  Das Worker-Log erscheint dabei nicht, nur die Meldungen der UI.
+
+Blende und Belichtungskorrektur werden nur angezeigt, weil `settings.set` sie
+nicht übernimmt.
+
+Die Qt-Laufzeit steht in `camera-ui.json` neben dem Worker (relative Pfade
+beziehen sich auf den Worker-Ordner). Fehlen die Ordner, gilt das Qt des
+Systems. Der Build schreibt die Datei neu; andere Pfade lassen sich dabei über
+`QT_LIB_DIR` und `QT_PLUGIN_DIR` setzen. Zum Bauen werden CMake und
+`qt6-base-dev` für die Zielarchitektur benötigt.
+
+## Webcam unter WSL
+
+WSL2 sieht USB-Webcams erst nach dem Durchreichen mit `usbipd` (Windows,
+Administrator): `usbipd bind --busid <BUSID>` einmalig, danach
+`usbipd attach --wsl --busid <BUSID>`. Der Benutzer muss zur Gruppe `video`
+gehören.
+
 ## Konfiguration / Pipe-Kompatibilität
 
 Der Pipe-Name muss exakt mit `Bridge.PipeName` des `APIServer` übereinstimmen.

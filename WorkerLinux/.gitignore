@@ -3,3 +3,4 @@
 /artifacts/*/v4l-utils/
 /artifacts/*/.v4l-utils.*/
 /artifacts/*.tar.gz
+/ui/build/

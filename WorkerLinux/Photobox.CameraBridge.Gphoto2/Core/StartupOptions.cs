@@ -3,9 +3,8 @@ using System;
 namespace Photobox.CameraBridge.Gphoto2.Core;
 
 /// <summary>
-/// Linux-Äquivalent von Worker/Photobox.CameraBridge/Core/StartupOptions.cs. "--headless" ist
-/// auf Linux implizit immer aktiv (kein WinForms/Tray), Tray-Flags werden akzeptiert, aber als
-/// no-op ignoriert (siehe plan.md §4).
+/// Linux-Äquivalent von Worker/Photobox.CameraBridge/Core/StartupOptions.cs. "--headless"
+/// unterdrückt die Qt-Oberfläche, Tray-Flags werden akzeptiert, aber als no-op ignoriert.
 /// </summary>
 public sealed class StartupOptions
 {
@@ -21,6 +20,9 @@ public sealed class StartupOptions
 
     public bool OneInstance { get; set; }
 
+    /// <summary>Ohne dieses Flag wird bei vorhandenem Display die Oberfläche gestartet.</summary>
+    public bool Headless { get; set; }
+
     public static StartupOptions Parse(string[]? args, RingLogger? log = null)
     {
         var o = new StartupOptions();
@@ -31,8 +33,10 @@ public sealed class StartupOptions
             if (string.IsNullOrWhiteSpace(raw)) continue;
             var a = raw.Trim();
 
-            // Headless/Tray: auf Linux kein UI vorhanden, Flags sind no-op, aber nicht "unknown".
-            if (Eq(a, "--headless") || Eq(a, "--no-ui") || Eq(a, "--tray") || Eq(a, "--no-tray")) continue;
+            if (Eq(a, "--headless") || Eq(a, "--no-ui")) { o.Headless = true; continue; }
+
+            // Tray gibt es auf Linux nicht; die Flags sind no-op, aber nicht "unknown".
+            if (Eq(a, "--tray") || Eq(a, "--no-tray")) continue;
 
             if (Eq(a, "--no-auto-refresh") || Eq(a, "--no-refresh")) { o.AutoRefresh = false; continue; }
             if (Eq(a, "--auto-refresh") || Eq(a, "--refresh")) { o.AutoRefresh = true; continue; }

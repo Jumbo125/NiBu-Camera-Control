@@ -259,8 +259,8 @@ Windows-Pendant).
 
 - **`Program.cs`** — CLI-Flags analog `StartupOptions.cs`
   (`--log[=pfad]`, `--fps=`, `--select=`/`--camera=`, `--auto-refresh`/
-  `--auto-select`/`--auto-liveview`, `--one-instance`; `--headless` ist auf
-  Linux implizit immer aktiv, Tray-Flags sind no-op), lädt
+  `--auto-select`/`--auto-liveview`, `--one-instance`; `--headless` unterdrückt
+  die Qt-Oberfläche aus `ui/`, Tray-Flags sind no-op), lädt
   `appsettings.json`, startet `GphotoCameraHost`, `GphotoUsbWatchdog`,
   `BridgeIpcServer` mit identischem Pipe-Namen-Resolving inkl.
   `\\.\pipe\`-Normalisierung. Debug-CLI-Parität (`capture-default`/
