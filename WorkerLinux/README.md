@@ -84,7 +84,8 @@ Die hier erzeugten Bundles aus Debian 13 benötigen glibc 2.38 oder neuer.
 Einstellungen, Aufnahme und Log. Sie spricht nur den vorhandenen IPC-Vertrag.
 
 - `./CameraWorker` startet Worker und Oberfläche, sofern ein Display vorhanden
-  ist. Schließen des Fensters beendet den Worker.
+  ist. Nach dem Schließen des Fensters läuft der Worker headless weiter. Mit
+  `./CameraWorker ui` lässt sich die Oberfläche wieder öffnen.
 - `./CameraWorker --headless` (so startet ihn der `APIServer`) zeigt keine UI.
 - `./CameraWorker ui` öffnet die Oberfläche zu einem bereits laufenden Worker.
   Das Worker-Log erscheint dabei nicht, nur die Meldungen der UI.

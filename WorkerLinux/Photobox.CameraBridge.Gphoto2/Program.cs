@@ -154,7 +154,7 @@ internal static class Program
             {
                 if (Interlocked.Exchange(ref shutdownDone, 1) == 1) return;
 
-                try { ui?.Dispose(); } catch { }            // UI schließen
+                try { Interlocked.Exchange(ref ui, null)?.Dispose(); } catch { } // UI schließen
                 try { ipc?.Dispose(); } catch { }           // 0) IPC stoppen
                 try { watchdog.Dispose(); } catch { }        // 1) Watchdog stoppen
                 try { cameraHost.StopLiveView(); } catch { } // 2) LiveView stoppen
@@ -187,7 +187,7 @@ internal static class Program
             if (!opts.Headless && UiProcess.HasDisplay)
                 ui = UiProcess.TryStart(pipeName, logger, logger);
 
-            if (ui == null)
+            if (ui is not { } startedUi)
             {
                 logger.Info("Starting in HEADLESS mode (Worker IPC enabled).");
             }
@@ -195,10 +195,10 @@ internal static class Program
             {
                 logger.Info("Starting with UI (Worker IPC enabled).");
 
-                // Schließen des Fensters beendet den Worker; ein Absturz der UI dagegen nicht.
-                _ = ui.WaitForExitAsync().ContinueWith(exit =>
+                _ = startedUi.WaitForExitAsync().ContinueWith(exit =>
                 {
-                    if (exit.Result == 0) ShutdownOnce();
+                    Interlocked.Exchange(ref ui, null)?.Dispose();
+                    if (exit.Result == 0) logger.Info("UI geschlossen, Worker läuft headless weiter.");
                     else logger.Warn($"UI beendet mit Exit-Code {exit.Result}, Worker läuft headless weiter.");
                 }, TaskScheduler.Default);
             }
