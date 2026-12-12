@@ -59,7 +59,7 @@ public sealed class CameraSnapshot
 /// </summary>
 public sealed class GphotoCameraHost : IDisposable
 {
-    private readonly GphotoCli _cli;
+    private readonly ICameraCli _cli;
     private readonly RingLogger _log;
     private readonly AppSettings _settings;
 
@@ -103,7 +103,9 @@ public sealed class GphotoCameraHost : IDisposable
     {
         _log = log;
         _settings = settings;
-        _cli = new GphotoCli(settings.GphotoBinary, log);
+        _cli = settings.UseV4l2
+            ? new V4l2Cli(log)
+            : new GphotoCli(settings.GphotoBinary, log);
 
         LiveView = new GphotoLiveViewPump(_cli, _log, _settings);
         LiveView.Stuck += () => _cameraResponsive = false;

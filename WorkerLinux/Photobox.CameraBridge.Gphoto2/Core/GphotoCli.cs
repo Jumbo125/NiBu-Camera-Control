@@ -38,7 +38,7 @@ public sealed class GphotoResult
 /// (Pflichtvorgabe, siehe WorkerLinux/AGENTS.md und Worker/Convert_toLinux_Worker.md) - nie
 /// zusammengesetzte Shell-Befehlsstrings, nie ungeprüfte Nutzerwerte direkt interpoliert.
 /// </summary>
-public sealed class GphotoCli
+public sealed class GphotoCli : ICameraCli
 {
     private readonly string _binary;
     private readonly RingLogger _log;
@@ -165,6 +165,12 @@ public sealed class GphotoCli
         return StartProcess(args, redirectStdOut: true);
     }
 
+    public Process StartLiveStream(string port) =>
+        StartLongRunning(new[] { "--port", port, "--capture-movie", "--stdout" });
+
+    public Task<(bool Ok, byte[] Data, string StdErr, int ExitCode)> CapturePreviewAsync(string port, CancellationToken ct) =>
+        RunBinaryAsync(new[] { "--port", port, "--capture-preview", "--filename", "-" }, TimeSpan.FromSeconds(10), ct);
+
     private static string Truncate(string s, int max = 300) =>
         string.IsNullOrEmpty(s) ? s : (s.Length <= max ? s : s.Substring(0, max) + "...");
 
@@ -179,6 +185,7 @@ public sealed class GphotoCli
         return Contains(s, "Could not claim the usb device")
             || Contains(s, "Device busy")
             || Contains(s, "is busy")
+            || Contains(s, "resource busy")
             || Contains(s, "-53")
             || Contains(s, "PTP I/O error")
             || Contains(s, "Lock");

@@ -19,7 +19,7 @@ namespace Photobox.CameraBridge.Gphoto2.Core;
 /// </summary>
 public sealed class GphotoLiveViewPump
 {
-    private readonly GphotoCli _cli;
+    private readonly ICameraCli _cli;
     private readonly RingLogger _log;
     private readonly AppSettings _settings;
 
@@ -42,7 +42,7 @@ public sealed class GphotoLiveViewPump
         get => ClampFps(Volatile.Read(ref _targetFps));
     }
 
-    public GphotoLiveViewPump(GphotoCli cli, RingLogger log, AppSettings settings)
+    public GphotoLiveViewPump(ICameraCli cli, RingLogger log, AppSettings settings)
     {
         _cli = cli;
         _log = log;
@@ -186,7 +186,7 @@ public sealed class GphotoLiveViewPump
         Process process;
         try
         {
-            process = _cli.StartLongRunning(new[] { "--port", device.Port, "--capture-movie", "--stdout" });
+            process = _cli.StartLiveStream(device.Port);
         }
         catch (Exception ex)
         {
@@ -340,9 +340,7 @@ public sealed class GphotoLiveViewPump
     {
         var sw = Stopwatch.StartNew();
 
-        var (ok, data, stdErr, _) = await _cli.RunBinaryAsync(
-            new[] { "--port", device.Port, "--capture-preview", "--filename", "-" },
-            TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        var (ok, data, stdErr, _) = await _cli.CapturePreviewAsync(device.Port, ct).ConfigureAwait(false);
 
         if (ok && data.Length > 4 && data[0] == 0xFF && data[1] == 0xD8)
         {

@@ -28,6 +28,8 @@ libgphoto2-basierten Linux-CameraWorker. **Gearbeitet wird ausschließlich in
   ausschließlich eine **Referenz**, kein Schreibzugriff.
 - Keine Kamera-SDK-Logik (Canon EDSDK, Nikon-SDK, WIA) hier neu einbinden —
   dieses Projekt verwendet ausschließlich `gphoto2`/`libgphoto2`.
+  Einzige Ausnahme: das Webcam-Backend `Core/V4l2Cli.cs` (`v4l2-ctl`), nur
+  zum Entwickeln; `gphoto2` bleibt der Default.
 - **Bei offenen Fachfragen** (z. B. "wie verhält sich X im Detail?", "welcher
   Wert ist der Default?"): Antwort ausschließlich durch **Lesen** des
   bestehenden Windows-Codes unter `Worker/` ermitteln (wie macht es die

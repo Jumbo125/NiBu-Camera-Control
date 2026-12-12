@@ -35,6 +35,27 @@ bestehenden).
 - .NET 8 Runtime ist **nicht** nötig für den Betrieb — die Build-Skripte
   erzeugen self-contained Single-File-Executables.
 
+## Entwickeln mit Webcam (V4L2)
+
+Ohne DSLR kann der Worker eine MJPEG-fähige Webcam nutzen. Voraussetzungen:
+
+```bash
+# v4l2-ctl liegt den Builds im Ordner v4l-utils/ bei; ohne ihn: sudo apt install v4l-utils
+sudo usermod -aG video $USER   # danach WSL neu starten: wsl --shutdown
+```
+
+Aktivieren über die Umgebungsvariable (Vorrang) oder `"cameraBackend": "v4l2"`
+in `appsettings.json`:
+
+```bash
+PHOTOBOX_CAMERA_BACKEND=v4l2 ./CameraWorker capture-default
+```
+
+Einschränkungen: nur zum Entwickeln; keine Einstellungen für ISO,
+Verschlusszeit, Weißabgleich, Blende oder Belichtung (Listen bleiben leer,
+Setzen wird nur als Warnung geloggt). LiveView läuft mit 640x480, Aufnahmen mit
+bis zu 1920x1080.
+
 ## Build
 
 ```bash
