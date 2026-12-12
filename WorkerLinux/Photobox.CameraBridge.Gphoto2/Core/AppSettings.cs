@@ -37,20 +37,19 @@ public sealed class AppSettings
     public string? PipeName { get; set; }
 
     /// <summary>
-    /// "gphoto2" (Default) oder "v4l2" (Webcam, nur zum Entwickeln). Die Umgebungsvariable
-    /// PHOTOBOX_CAMERA_BACKEND hat Vorrang, damit die eingecheckte appsettings.json nicht
-    /// für lokale Entwicklung geändert werden muss.
+    /// "auto" (Default: gphoto2 und Webcams), "gphoto2" oder "v4l2". Die Umgebungsvariable
+    /// PHOTOBOX_CAMERA_BACKEND hat Vorrang vor der appsettings.json.
     /// </summary>
     [DataMember(Name = "cameraBackend")]
     public string? CameraBackend { get; set; }
 
-    public bool UseV4l2
+    public string ResolvedCameraBackend
     {
         get
         {
             var env = System.Environment.GetEnvironmentVariable("PHOTOBOX_CAMERA_BACKEND");
-            var backend = string.IsNullOrWhiteSpace(env) ? CameraBackend : env;
-            return string.Equals(backend?.Trim(), "v4l2", System.StringComparison.OrdinalIgnoreCase);
+            var backend = (string.IsNullOrWhiteSpace(env) ? CameraBackend : env)?.Trim().ToLowerInvariant();
+            return backend == "gphoto2" || backend == "v4l2" ? backend : "auto";
         }
     }
 }

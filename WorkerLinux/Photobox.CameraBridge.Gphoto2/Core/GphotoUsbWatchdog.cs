@@ -208,8 +208,7 @@ public sealed class GphotoUsbWatchdog : IDisposable
     {
         try
         {
-            var list = _host.GetCameraList();
-            return list != null && list.Count > 0;
+            return _host.HasPreferredCamera();
         }
         catch { return false; }
     }
@@ -522,11 +521,11 @@ public sealed class GphotoUsbWatchdog : IDisposable
 
             try
             {
-                await _host.SelectCameraAsync(0).ConfigureAwait(false);
+                await _host.ReselectCameraAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                _log?.Warn("Watchdog: SelectCamera(0) failed: " + ex.Message);
+                _log?.Warn("Watchdog: reselect failed: " + ex.Message);
                 if (hard) _forcedAttemptStreak++;
                 return false;
             }

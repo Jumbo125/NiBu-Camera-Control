@@ -30,7 +30,7 @@ public sealed class V4l2Cli : ICameraCli
     public V4l2Cli(RingLogger log)
     {
         _log = log;
-        _log.Info("Camera backend: v4l2 (webcam, development only)");
+        _log.Info("V4L2 webcam backend active");
     }
 
     public async Task<List<GphotoDevice>> AutoDetectAsync(CancellationToken ct)

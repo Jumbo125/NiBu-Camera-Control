@@ -35,26 +35,27 @@ bestehenden).
 - .NET 8 Runtime ist **nicht** nötig für den Betrieb — die Build-Skripte
   erzeugen self-contained Single-File-Executables.
 
-## Entwickeln mit Webcam (V4L2)
+## Kamera-Backends
 
-Ohne DSLR kann der Worker eine MJPEG-fähige Webcam nutzen. Voraussetzungen:
+| Wert | Verhalten |
+|---|---|
+| `auto` (Default) | sucht DSLRs (gphoto2) und Webcams (V4L2); DSLRs stehen vorne |
+| `gphoto2` | nur DSLRs |
+| `v4l2` | nur Webcams |
 
-```bash
-# v4l2-ctl liegt den Builds im Ordner v4l-utils/ bei; ohne ihn: sudo apt install v4l-utils
-sudo usermod -aG video $USER   # danach WSL neu starten: wsl --shutdown
-```
+Einstellbar über die Umgebungsvariable `PHOTOBOX_CAMERA_BACKEND` (Vorrang) oder
+`"cameraBackend"` in `appsettings.json`. Ohne Angabe gilt `auto`, der APIServer
+muss nichts übergeben.
 
-Aktivieren über die Umgebungsvariable (Vorrang) oder `"cameraBackend": "v4l2"`
-in `appsettings.json`:
+Nach einem Verbindungsfehler wählt der Watchdog nur dieselbe Kamera wieder aus.
+Ist beim Start keine DSLR angeschlossen, wird in `auto` eine Webcam gewählt und
+bleibt ausgewählt. Für den Produktivbetrieb ohne Webcam `gphoto2` setzen.
 
-```bash
-PHOTOBOX_CAMERA_BACKEND=v4l2 ./CameraWorker capture-default
-```
-
-Einschränkungen: nur zum Entwickeln; keine Einstellungen für ISO,
-Verschlusszeit, Weißabgleich, Blende oder Belichtung (Listen bleiben leer,
-Setzen wird nur als Warnung geloggt). LiveView läuft mit 640x480, Aufnahmen mit
-bis zu 1920x1080.
+Webcams müssen MJPEG liefern. Der Benutzer braucht Zugriff auf `/dev/video*`
+(`sudo usermod -aG video $USER`). `v4l2-ctl` liegt den Builds in `v4l-utils/`
+bei. Einstellungen für ISO, Verschlusszeit, Weißabgleich, Blende und Belichtung
+gibt es für Webcams nicht. LiveView läuft mit 640x480, Aufnahmen mit bis zu
+1920x1080.
 
 ## Build
 

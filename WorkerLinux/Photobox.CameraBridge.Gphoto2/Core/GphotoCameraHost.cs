@@ -86,6 +86,7 @@ public sealed class GphotoCameraHost : IDisposable
     private readonly List<string?> _serialCache = new List<string?>(); // parallel to _devices, lazily filled
 
     private int? _selectedIndex;
+    private GphotoDevice? _preferred; // zuletzt gewählte Kamera, übersteht Refresh
     private string? _usedApertureConfigName; // resolved on first successful GetSettings, "aperture" or "f-number"
 
     private readonly object _snapshotLock = new object();
@@ -103,9 +104,12 @@ public sealed class GphotoCameraHost : IDisposable
     {
         _log = log;
         _settings = settings;
-        _cli = settings.UseV4l2
-            ? new V4l2Cli(log)
-            : new GphotoCli(settings.GphotoBinary, log);
+        _cli = settings.ResolvedCameraBackend switch
+        {
+            "gphoto2" => new GphotoCli(settings.GphotoBinary, log),
+            "v4l2" => new V4l2Cli(log),
+            _ => new AutoCameraCli(new GphotoCli(settings.GphotoBinary, log), new V4l2Cli(log), log)
+        };
 
         LiveView = new GphotoLiveViewPump(_cli, _log, _settings);
         LiveView.Stuck += () => _cameraResponsive = false;
@@ -217,7 +221,33 @@ public sealed class GphotoCameraHost : IDisposable
         };
 
         lock (_snapshotLock) _snapshot = snap;
+        _preferred = dev;
         _cameraResponsive = true;
+    }
+
+    // Nach Recovery darf nicht stillschweigend eine andere Kamera (z.B. die Webcam statt der
+    // DSLR) übernommen werden. Vergleich über Modell, weil sich der USB-Port ändern kann.
+    private int FindPreferredIndex()
+    {
+        lock (_devicesLock)
+        {
+            var wanted = _preferred;
+            if (wanted == null) return _devices.Count > 0 ? 0 : -1;
+
+            bool Same(GphotoDevice d) => d.Model == wanted.Model &&
+                AutoCameraCli.IsV4l2Port(d.Port) == AutoCameraCli.IsV4l2Port(wanted.Port);
+
+            var exact = _devices.FindIndex(d => Same(d) && d.Port == wanted.Port);
+            return exact >= 0 ? exact : _devices.FindIndex(Same);
+        }
+    }
+
+    public bool HasPreferredCamera() => FindPreferredIndex() >= 0;
+
+    public async Task<bool> ReselectCameraAsync()
+    {
+        var idx = FindPreferredIndex();
+        return idx >= 0 && await SelectCameraAsync(idx).ConfigureAwait(false);
     }
 
     // -----------------------------------------------------------------------------------
@@ -636,19 +666,17 @@ public sealed class GphotoCameraHost : IDisposable
 
         try
         {
-            var list = GetCameraList();
-            if (list.Count > 0)
+            if (await ReselectCameraAsync().ConfigureAwait(false))
             {
-                await SelectCameraAsync(0).ConfigureAwait(false);
                 _log.Info("TryHardRecoverAsync: camera reselected after hard reconnect.");
                 return true;
             }
 
-            _log.Warn("TryHardRecoverAsync: no camera found after refresh.");
+            _log.Warn("TryHardRecoverAsync: previously selected camera not found after refresh.");
         }
         catch (Exception ex)
         {
-            _log.Warn("TryHardRecoverAsync: SelectCamera(0) failed: " + ex.Message);
+            _log.Warn("TryHardRecoverAsync: reselect failed: " + ex.Message);
         }
 
         return false;
