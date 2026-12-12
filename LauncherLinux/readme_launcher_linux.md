@@ -125,7 +125,7 @@ Der Launcher-Watchdog ist ein eigener, persistenter Benutzerdienst `nibu-photobo
 - **Stoppen** in der Übersicht pausiert die automatische Wiederherstellung für zehn Minuten. **Neu starten** pausiert sie für zwei Minuten. Ein manueller **Start** hebt die Pause auf.
 - Für einen Backend-Start beim Systemstart vor der Benutzeranmeldung lässt sich auf dem Zielgerät optional `loginctl enable-linger BENUTZER` einrichten. Der Kiosk-Browser braucht eine grafische Sitzung. [systemd loginctl](https://freedesktop.org/software/systemd/man/latest/loginctl.html)
 
-**Fotobox öffnen** startet standardmäßig `fotobox-qtwebengine-host` aus dem Photobox-Hauptordner, sofern ausführbar. Sonst öffnet die Aktion die Caddy-URL im Standardbrowser. Die Desktop-Verknüpfung öffnet die Fotobox auf demselben Weg. Die separate Autostart-Verknüpfung startet nach der grafischen Anmeldung `kiosk_wait_and_start.sh`. Es wartet auf Caddy und die Python-API und öffnet den Qt-Browser im Kioskmodus.
+**Fotobox öffnen** startet standardmäßig `Browser/fotobox-qtwebengine-host` aus dem Photobox-Ordner, sofern ausführbar. Sonst öffnet die Aktion die Caddy-URL im Standardbrowser. Die Desktop-Verknüpfung öffnet die Fotobox auf demselben Weg. Die separate Autostart-Verknüpfung startet nach der grafischen Anmeldung `kiosk_wait_and_start.sh`. Es wartet auf Caddy und die Python-API und öffnet den Qt-Browser im Kioskmodus.
 
 ## 6. Firewall
 
@@ -180,7 +180,7 @@ watchdog_ms=1200
 # api_binary=booth/tools/camerabridge/APIServer/Photobox.Bridge.ApiServer
 
 [app]
-program=fotobox-qtwebengine-host
+program=Browser/fotobox-qtwebengine-host
 ```
 
 `status_interval_ms` steuert die Aktualisierung der Oberfläche. Der Hintergrund-Watchdog prüft separat mit einem Intervall von fünf Sekunden und begrenzt Wiederholungsversuche nach einem Neustart.
