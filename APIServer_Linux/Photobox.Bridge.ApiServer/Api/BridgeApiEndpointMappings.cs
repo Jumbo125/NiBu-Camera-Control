@@ -68,7 +68,7 @@ internal static class BridgeApiEndpointMappings
                     StreamClients = stream.Clients,
                     StreamSendingFrames = stream.SendingFrames,
 
-                    FramesActive = (w?.FrameAgeMs ?? long.MaxValue) < 2500,
+                    FramesActive = w?.LiveViewRunning == true && (w.FrameAgeMs ?? long.MaxValue) < 2500,
                     FramesTotal = w?.FramesTotal ?? 0,
                     FrameAgeMs = w?.FrameAgeMs,
                     LastFrameUtc = w?.LastFrameUtc,
