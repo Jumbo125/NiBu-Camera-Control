@@ -5,16 +5,16 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 output_dir="$script_dir/artifacts"
+builds=(linux-x64 linux-arm64)
 
 case "${1-}" in
   --arm64) builds=(linux-arm64); shift ;;
   --amd64) builds=(linux-x64); shift ;;
-  --all) builds=(linux-x64 linux-arm64); shift ;;
+  --all) shift ;;
   -h|--help)
-    printf 'Aufruf: %s [--arm64|--amd64|--all] [Zieldatei]\nStandard: --arm64\n' "$0"
+    printf 'Aufruf: %s [--arm64|--amd64|--all] [Zieldatei]\nStandard: beide Architekturen\n' "$0"
     exit 0
     ;;
-  *) builds=(linux-arm64) ;;
 esac
 
 if (( $# > 1 )) || [[ ${1-} == -* ]]; then
