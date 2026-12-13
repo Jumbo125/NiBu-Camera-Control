@@ -4,6 +4,7 @@
 // Portable single-instance and replacement support.
 using System;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 using Serilog;
@@ -38,6 +39,7 @@ public static partial class Program
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static bool TryCreateOrOpenEvent(string name, out EventWaitHandle? ev)
     {
         ev = null;
@@ -68,6 +70,8 @@ public static partial class Program
     {
         mutex = null;
         ev = null;
+        if (!OperatingSystem.IsWindows())
+            return false;
 
         Mutex? createdMutex = null;
         EventWaitHandle? createdEvent = null;
