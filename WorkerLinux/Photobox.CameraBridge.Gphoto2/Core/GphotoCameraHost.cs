@@ -119,22 +119,36 @@ public sealed class GphotoCameraHost : IDisposable
     // Refresh / enumeration
     // -----------------------------------------------------------------------------------
 
-    public async Task RefreshAsync()
+    public async Task RefreshAsync(bool preserveSelection = false)
     {
         var devices = await _cli.AutoDetectAsync(CancellationToken.None).ConfigureAwait(false);
 
-        lock (_devicesLock)
+        await _switchGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            _devices = devices;
-            _serialCache.Clear();
-            for (int i = 0; i < devices.Count; i++) _serialCache.Add(null);
-        }
+            lock (_devicesLock)
+            {
+                var previous = GetStatusSnapshot();
+                // Die ID ist ein Listenindex und kann sich bei der Gerätesuche verschieben.
+                var selectedIndex = preserveSelection && previous.SelectedId.HasValue
+                    ? devices.FindIndex(d => d.Port == previous.Port && d.Model == previous.DisplayName)
+                    : -1;
 
-        // Auswahl ist nach einem Refresh nicht mehr gültig (wie im Windows-Original: der
-        // Aufrufer muss nach Refresh erneut explizit SelectCamera aufrufen, siehe
-        // TryHardRecoverAsync/UsbReconnectWatchdog.AttemptReconnect).
-        _selectedIndex = null;
-        UpdateSnapshot(null);
+                _devices = devices;
+                _serialCache.Clear();
+                for (int i = 0; i < devices.Count; i++) _serialCache.Add(null);
+
+                if (selectedIndex >= 0)
+                    _serialCache[selectedIndex] = previous.Serial;
+
+                _selectedIndex = selectedIndex >= 0 ? selectedIndex : null;
+                UpdateSnapshot(_selectedIndex);
+            }
+        }
+        finally
+        {
+            _switchGate.Release();
+        }
 
         _log.Info($"Refresh done. Found: {devices.Count} camera(s).");
     }
@@ -222,7 +236,6 @@ public sealed class GphotoCameraHost : IDisposable
 
         lock (_snapshotLock) _snapshot = snap;
         _preferred = dev;
-        _cameraResponsive = true;
     }
 
     // Nach Recovery darf nicht stillschweigend eine andere Kamera (z.B. die Webcam statt der
@@ -279,6 +292,7 @@ public sealed class GphotoCameraHost : IDisposable
             var dev = snapshot[id];
             await ResolveSerialAsync(id, dev.Port, CancellationToken.None).ConfigureAwait(false);
             UpdateSnapshot(id);
+            _cameraResponsive = true;
 
             _log.Info($"Selected camera: #{id} -> {dev.Model} (port {dev.Port})");
             return true;
@@ -320,6 +334,7 @@ public sealed class GphotoCameraHost : IDisposable
 
             _selectedIndex = idx;
             UpdateSnapshot(idx);
+            _cameraResponsive = true;
 
             _log.Info($"Selected camera by serial: '{serial}' -> {snapshot[idx].Model}");
             return true;
@@ -363,16 +378,10 @@ public sealed class GphotoCameraHost : IDisposable
 
     private bool TryGetSelectedDevice(out GphotoDevice device)
     {
-        var idx = _selectedIndex;
-        if (idx == null)
-        {
-            device = null!;
-            return false;
-        }
-
         lock (_devicesLock)
         {
-            if (idx.Value < 0 || idx.Value >= _devices.Count)
+            var idx = _selectedIndex;
+            if (idx == null || idx.Value < 0 || idx.Value >= _devices.Count)
             {
                 device = null!;
                 return false;

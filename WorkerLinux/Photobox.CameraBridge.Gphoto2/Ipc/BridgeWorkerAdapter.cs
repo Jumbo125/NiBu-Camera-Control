@@ -244,7 +244,7 @@ public sealed class BridgeWorkerAdapter : IBridgeWorker
         Task refreshTask;
         try
         {
-            refreshTask = _host.RefreshAsync();
+            refreshTask = _host.RefreshAsync(preserveSelection: true);
         }
         catch
         {

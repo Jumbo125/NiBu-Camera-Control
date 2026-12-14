@@ -130,6 +130,12 @@ internal static class Program
                 logger.Info("Startup FPS override: " + opts.LiveViewFps.Value);
             }
 
+            var pipeName = NormalizePipeName(ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory) ?? settings.PipeName)
+                ?? DefaultPipeName;
+            using var pipeLease = TryReservePipe(pipeName, logger);
+            if (pipeLease == null)
+                return 1;
+
             var cameraHost = new GphotoCameraHost(logger, settings);
 
             var watchdog = new GphotoUsbWatchdog(cameraHost, logger) { Enabled = true };
@@ -137,11 +143,6 @@ internal static class Program
             watchdog.Start();
 
             var ipcWorker = new BridgeWorkerAdapter(cameraHost, watchdog, settings);
-
-            var pipeName = ReadPipeNameFromAppSettingsJson(AppContext.BaseDirectory)
-                ?? settings.PipeName
-                ?? DefaultPipeName;
-            pipeName = NormalizePipeName(pipeName) ?? DefaultPipeName;
 
             logger.Info("IPC: using pipe name: " + pipeName);
 
@@ -220,6 +221,24 @@ internal static class Program
             catch { }
 
             try { oneInstanceMutex?.Dispose(); } catch { }
+        }
+    }
+
+    private static FileStream? TryReservePipe(string pipeName, RingLogger log)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pipeName)));
+        var lockPath = Path.Combine(Path.GetTempPath(), $"Photobox.CameraBridge.Pipe.{hash}.lock");
+
+        try
+        {
+            // Ein zweiter .NET-Listener kann den Unix-Socket-Pfad neu belegen.
+            // Die Sperrdatei bleibt liegen, damit alle Prozesse denselben Inode sperren.
+            return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex)
+        {
+            log.Error($"IPC: pipe '{pipeName}' could not be reserved", ex);
+            return null;
         }
     }
 
