@@ -8,6 +8,7 @@
 # .NET / C++ Build-Output
 bin/
 obj/
+/APIServer_Linux/artifacts/
 *.pdb
 *.ilk
 
