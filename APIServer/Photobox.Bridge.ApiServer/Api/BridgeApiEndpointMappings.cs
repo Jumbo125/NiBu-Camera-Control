@@ -46,8 +46,9 @@ internal static class BridgeApiEndpointMappings
 
         app.MapGet(
             "/api/status",
-            (StreamState stream, WorkerHealthState health) =>
+            (StreamState stream, WorkerHealthState health, WorkerHealthMonitor monitor) =>
             {
+                var awaitingFrame = monitor.IsAwaitingLiveViewFrame;
                 var w = health.GetLastStatus();
                 var now = DateTime.UtcNow;
                 var hs = health.Snapshot();
@@ -68,7 +69,7 @@ internal static class BridgeApiEndpointMappings
                     StreamClients = stream.Clients,
                     StreamSendingFrames = stream.SendingFrames,
 
-                    FramesActive = (w?.FrameAgeMs ?? long.MaxValue) < 2500,
+                    FramesActive = !awaitingFrame && (w?.FrameAgeMs ?? long.MaxValue) < 2500,
                     FramesTotal = w?.FramesTotal ?? 0,
                     FrameAgeMs = w?.FrameAgeMs,
                     LastFrameUtc = w?.LastFrameUtc,
@@ -234,9 +235,11 @@ internal static class BridgeApiEndpointMappings
 
         app.MapPost(
             "/api/liveview/start",
-            async (BridgePipeClient ipc) =>
+            async (BridgePipeClient ipc, WorkerHealthMonitor monitor) =>
             {
+                var startedUtc = DateTime.UtcNow;
                 await ipc.CallRawAsync(Commands.LiveViewStart, null, CancellationToken.None);
+                monitor.NotifyLiveViewStarted(startedUtc);
                 return Results.Text("ok");
             }
         )
@@ -245,9 +248,10 @@ internal static class BridgeApiEndpointMappings
 
         app.MapPost(
             "/api/liveview/stop",
-            async (BridgePipeClient ipc) =>
+            async (BridgePipeClient ipc, WorkerHealthMonitor monitor) =>
             {
                 await ipc.CallRawAsync(Commands.LiveViewStop, null, CancellationToken.None);
+                monitor.NotifyLiveViewStopped();
                 return Results.Text("ok");
             }
         )

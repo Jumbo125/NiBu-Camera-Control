@@ -11,6 +11,8 @@
 // - Reachability-State aktualisieren
 // - automatischen Worker-Start bei längerer Nichterreichbarkeit auslösen
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -31,6 +33,22 @@ public sealed class WorkerHealthMonitor : BackgroundService
     private readonly WorkerSettings _worker;
     private readonly WorkerProcessManager _pm;
     private readonly Serilog.ILogger _log = Log.ForContext<WorkerHealthMonitor>();
+
+    private const int LiveViewRefreshIntervalMs = 100;
+    private static readonly TimeSpan LiveViewRefreshTimeout = TimeSpan.FromSeconds(3);
+    private readonly SemaphoreSlim _pollWake = new(0, 1);
+    private readonly object _pollWakeLock = new();
+    private LiveViewRefresh? _liveViewRefresh;
+
+    private sealed record LiveViewRefresh(DateTime StartedUtc, long RequestedAt)
+    {
+        public bool IsPending => Stopwatch.GetElapsedTime(RequestedAt) < LiveViewRefreshTimeout;
+
+        public bool HasNewFrame(WorkerStatusDto? status) =>
+            status is { LiveViewRunning: true, FrameAgeMs: >= 0 and < 2500 } &&
+            DateTime.TryParse(status.LastFrameUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var frameUtc) &&
+            frameUtc.ToUniversalTime() >= StartedUtc;
+    }
 
     private int _failsInRow = 0;
     private bool? _lastReachable = null;
@@ -91,6 +109,20 @@ public sealed class WorkerHealthMonitor : BackgroundService
         _failsInRow           = 0;
     }
 
+    internal bool IsAwaitingLiveViewFrame => Volatile.Read(ref _liveViewRefresh)?.IsPending == true;
+
+    internal void NotifyLiveViewStarted(DateTime startedUtc)
+    {
+        lock (_pollWakeLock)
+        {
+            Volatile.Write(ref _liveViewRefresh, new LiveViewRefresh(startedUtc, Stopwatch.GetTimestamp()));
+            if (_pollWake.CurrentCount == 0)
+                _pollWake.Release();
+        }
+    }
+
+    internal void NotifyLiveViewStopped() => Volatile.Write(ref _liveViewRefresh, null);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Heartbeat-Intervall: wenn nicht gesetzt, default 2000ms
@@ -101,6 +133,8 @@ public sealed class WorkerHealthMonitor : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            _pollWake.Wait(0);
+            var liveViewRefresh = Volatile.Read(ref _liveViewRefresh);
             var ok = false;
             string? err = null;
             WorkerStatusDto? workerStatus = null;
@@ -124,6 +158,12 @@ public sealed class WorkerHealthMonitor : BackgroundService
                 err = ex.Message;
             }
 
+            if (liveViewRefresh != null &&
+                (!ok || !liveViewRefresh.IsPending || liveViewRefresh.HasNewFrame(workerStatus)))
+            {
+                Interlocked.CompareExchange(ref _liveViewRefresh, null, liveViewRefresh);
+            }
+
             if (ok)
             {
                 var wasDown = (_lastReachable == false) || (_failsInRow > 0);
@@ -144,8 +184,11 @@ public sealed class WorkerHealthMonitor : BackgroundService
                 // gerade nicht reagiert (z.B. dauerhaft busy) - der Worker-Prozess selbst ist
                 // erreichbar und läuft, das ist HIER bereits alles was zählt. Kein Respawn deswegen:
                 // Kamera-Recovery ist Sache des Workers (UsbReconnectWatchdog + Stuck-Signal).
-                var s = _state.Snapshot();
-                TryWriteLine($"[Health] Worker=OK failsInRow=0 lastOkUtc={s.LastOkUtc:O} cameraResponsive={workerStatus?.CameraResponsive}");
+                if (wasDown || !IsAwaitingLiveViewFrame)
+                {
+                    var s = _state.Snapshot();
+                    TryWriteLine($"[Health] Worker=OK failsInRow=0 lastOkUtc={s.LastOkUtc:O} cameraResponsive={workerStatus?.CameraResponsive}");
+                }
                 _lastReachable = true;
             }
             else
@@ -268,8 +311,9 @@ public sealed class WorkerHealthMonitor : BackgroundService
                 _lastReachable = false;
             }
 
-            try { await Task.Delay(intervalMs, stoppingToken); }
-            catch { /* ignore */ }
+            var nextPollMs = IsAwaitingLiveViewFrame ? Math.Min(LiveViewRefreshIntervalMs, intervalMs) : intervalMs;
+            try { await _pollWake.WaitAsync(nextPollMs, stoppingToken); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         }
     }
 
