@@ -62,3 +62,7 @@ Worker/PortableDeviceLib/
 
 Worker/Convert_toLinux_Worker.md
 ApiServer/Convert_toLinux_APIServer.md
+
+WorkerLinux/
+LauncherLinux/
+ApiServer_Linux/
