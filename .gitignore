@@ -70,3 +70,5 @@ APIServer/Convert_toLinux_APIServer.md
 /home/AndreasRottmann/photobox-dev/WorkerLinux/Photobox.CameraBridge.Gphoto2/bin/Release
 /home/AndreasRottmann/photobox-dev/WorkerLinux/Photobox.CameraBridge.Gphoto2/bin/Release/net8.0
 /home/AndreasRottmann/photobox-dev/WorkerLinux/Photobox.CameraBridge.Gphoto2/obj
+caddy_amd
+caddy_arm
